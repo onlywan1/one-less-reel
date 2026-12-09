@@ -58,6 +58,8 @@ GLOBAL_POWER_RAIL_NAMES = frozenset(
         "VBUS",
         "VIN",
         "VSYS",
+        "VCC_SYS",
+        "VDD_SYS",
         "VMAIN",
         "VPWR",
         "3V3",
@@ -241,28 +243,39 @@ try {
 
   const libDevices = {};
   const allLcsc = Array.from(lcscSet).sort();
-  const chunkSize = 40;
+  function storeDevices(resp) {
+    const list = Array.isArray(resp) ? resp : (resp ? [resp] : []);
+    for (const dev of list) {
+      if (!dev || typeof dev !== 'object') continue;
+      const other = dev.otherProperty || {};
+      const cid = String(other['Supplier Part'] || '').trim().toUpperCase();
+      if (cid && !libDevices[cid]) {
+        libDevices[cid] = {
+          uuid: dev.uuid || null,
+          libraryUuid: dev.libraryUuid || null,
+          name: dev.name || null,
+          description: dev.description || '',
+          otherProperty: other,
+        };
+      }
+    }
+  }
+  const chunkSize = 25;
   for (let i = 0; i < allLcsc.length; i += chunkSize) {
     const batch = allLcsc.slice(i, i + chunkSize);
     try {
-      const resp = await eda.lib_Device.getByLcscIds(batch);
-      const list = Array.isArray(resp) ? resp : (resp ? [resp] : []);
-      for (const dev of list) {
-        if (!dev || typeof dev !== 'object') continue;
-        const other = dev.otherProperty || {};
-        const cid = String(other['Supplier Part'] || '').trim().toUpperCase();
-        if (cid && !libDevices[cid]) {
-          libDevices[cid] = {
-            uuid: dev.uuid || null,
-            libraryUuid: dev.libraryUuid || null,
-            name: dev.name || null,
-            description: dev.description || '',
-            otherProperty: other,
-          };
-        }
-      }
+      storeDevices(await eda.lib_Device.getByLcscIds(batch));
     } catch (e) {
       libErrors.push({ batch, error: String(e) });
+    }
+  }
+  const missingLcsc = allLcsc.filter((cid) => !libDevices[cid]);
+  for (let i = 0; i < missingLcsc.length; i += 5) {
+    const batch = missingLcsc.slice(i, i + 5);
+    try {
+      storeDevices(await eda.lib_Device.getByLcscIds(batch));
+    } catch (e) {
+      libErrors.push({ batch, retry: true, error: String(e) });
     }
   }
 

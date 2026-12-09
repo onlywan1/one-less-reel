@@ -75,14 +75,21 @@ one-less-reel scan <工程目录或.eprj3文件> --out scan.json --md scan.md
 one-less-reel plan --scan scan.json --profile jlc_cn_economy --lock R4,R5 --out plan.json --md plan.md
 one-less-reel plan --scan scan.json --profile jlc_cn_standard
 
-# 4. 更新/重建本地 0402/0603/0805 基础库与优选库电阻快照（需要联网）
+# 4. 在独立副本中执行原子批量替换、同步 PCB 并关闭重开复验（绝不改动原工程）
+one-less-reel apply <工程目录或.eprj3文件> --plan plan.json --out-dir <输出_lowcost目录> --report apply.json --md verify.md
+
+# 5. 单独对比原工程与派生副本的跨端等价性，或回滚清理派生副本并核验原工程 SHA-256
+one-less-reel verify <原工程目录> <派生副本目录> --plan plan.json
+one-less-reel rollback <派生副本目录>
+
+# 6. 更新/重建本地 0402/0603/0805 基础库与优选库电阻快照（需要联网）
 python scripts/build_catalog_snapshot.py
 
-# 5. 运行规格解析、扫描归一化、安全闸门与快照自测
+# 7. 运行规格解析、扫描归一化、安全闸门、复验对比与快照自测
 python -m unittest discover -s tests -v
 ```
 
-*(后续里程碑 `apply` / `verify` / `rollback` 及 3+ 固定测试案例、多模型评测 Runner 将按 [ACCEPTANCE.md](./ACCEPTANCE.md) 持续迭代提交。)*
+*(后续里程碑 LLM 角色判读层、3+ 固定测试案例集、多模型统一评测 Runner 与真实下单页报价核对将按 [ACCEPTANCE.md](./ACCEPTANCE.md) 持续迭代提交。)*
 
 ## 当前进度
 
@@ -91,8 +98,8 @@ python -m unittest discover -s tests -v
 - [x] `jlcsearch` 离线基础库/优选库电阻快照构建脚本与单位严格解析器（含单元自测）
 - [x] `eda_bridge.py` CLI 桥接基础层（Unicode 路径安全 + ASCII 临时 JS 写入 + 磁盘文档数就绪等待 + `doctor`）
 - [x] `one-less-reel scan`：读取 `.eprj3` 经器件库继承后的完整装机物料、网络对端引脚拓扑与换料费基线（支持 `--project` / `--session`）
-- [x] `one-less-reel plan`：高危引脚硬锁（隔离 `GND/3V3/V3V3` 等全局电源轨防误锁）+ 严格不降级闸门 + 整单去重料号全消除净收益算账 + `--verify-targets` 实机库核验
-- [ ] `one-less-reel apply` / `verify` / `rollback`：隔离副本原子替换与跨端无损复验
+- [x] `one-less-reel plan`：高危引脚硬锁（隔离 `GND/3V3/V3V3/VCC_SYS` 等全局电源轨防误锁）+ 严格不降级闸门 + 整单去重料号全消除净收益算账 + `--verify-targets` 实机库核验
+- [x] `one-less-reel apply` / `verify` / `rollback`：临时 staging 隔离副本原子替换、`={Value}` 模板保护、PCB `importChanges` 同步、关闭重开跨端无损复验、故障注入中止（`--inject-failure-at`）与 manifest 校验回滚
 - [ ] LLM 角色判读与约束解析层 + 轻量多模型统一评测 Runner
 - [ ] 固定测试案例集（`examples/`）、真实下单页前后报价核对与演示视频
 

@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
+from .applier import apply_plan, render_verify_markdown, rollback_variant, verify_variant
 from .eda_bridge import (
     EdaCliError,
     doctor,
@@ -253,12 +254,126 @@ def _cmd_plan(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_not_implemented(args: argparse.Namespace) -> int:
-    print(
-        f"`one-less-reel {args.command}` 尚未实现，已在 ACCEPTANCE.md 中排期跟踪（下一阶段 W4 交付）。",
-        file=sys.stderr,
-    )
-    return 2
+def _cmd_apply(args: argparse.Namespace) -> int:
+    try:
+        cli_path = _require_cli(args.cli)
+        if args.plan:
+            plan_path = Path(args.plan).expanduser().resolve()
+            plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        else:
+            scan_report = scan_project(
+                cli_path,
+                project_path=args.project,
+                profile_ref=args.profile or "jlc_cn_economy",
+                headless=args.headless,
+            )
+            role_annotations = (
+                json.loads(Path(args.roles).expanduser().resolve().read_text(encoding="utf-8"))
+                if args.roles
+                else None
+            )
+            plan = create_plan(
+                scan_report,
+                profile_ref=args.profile,
+                policy_path=args.policy,
+                catalog_path=args.catalog,
+                board_qty=args.boards,
+                locked_designators=_split_csv_tokens(args.lock),
+                locked_lcscs=_split_csv_tokens(args.lock_lcsc),
+                allow_preferred=not args.no_preferred,
+                role_annotations=role_annotations,
+            )
+
+        result = apply_plan(
+            cli_path,
+            args.project,
+            plan,
+            output_dir=args.out_dir,
+            policy_path=args.policy,
+            force=args.force,
+            sync_pcb=not args.no_pcb_sync,
+            verify_reopen=not args.no_verify,
+            keep_failed_staging=args.keep_failed_staging,
+            inject_failure_at=args.inject_failure_at,
+            headless=args.headless,
+        )
+    except (EdaCliError, FileNotFoundError, ValueError, json.JSONDecodeError) as exc:
+        print(f"[ERROR] apply 失败：{exc}", file=sys.stderr)
+        return 1
+
+    json_text = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
+    if args.report:
+        rpath = _write_text_file(args.report, json_text)
+        print(f"[OK] 已写入执行审计 JSON：{rpath}", file=sys.stderr)
+    if args.md and result.get("verification"):
+        mpath = _write_text_file(args.md, render_verify_markdown(result))
+        print(f"[OK] 已写入复验 Markdown：{mpath}", file=sys.stderr)
+
+    if args.json:
+        sys.stdout.write(json_text)
+    else:
+        print(f"status: {result.get('status')}")
+        print(f"source_dir: {result.get('source_dir')}")
+        print(f"original_sha256_unchanged: {result.get('original_sha256_unchanged')} ({result.get('original_file_count')} files)")
+        if result.get("ok"):
+            if result.get("output_dir"):
+                print(f"output_dir: {result.get('output_dir')}")
+                print(f"manifest: {result.get('manifest_path')}")
+            if result.get("message"):
+                print(result["message"])
+            if result.get("verification"):
+                sys.stdout.write("\n" + render_verify_markdown(result))
+        else:
+            print(f"[ABORTED] {result.get('error')}", file=sys.stderr)
+            print(f"staging_discarded: {result.get('staging_discarded')}", file=sys.stderr)
+    return 0 if result.get("ok") else 1
+
+
+def _cmd_verify(args: argparse.Namespace) -> int:
+    try:
+        cli_path = _require_cli(args.cli)
+        plan = (
+            json.loads(Path(args.plan).expanduser().resolve().read_text(encoding="utf-8"))
+            if args.plan
+            else None
+        )
+        result = verify_variant(
+            cli_path,
+            args.source,
+            args.variant,
+            plan=plan,
+            manifest_path=args.manifest,
+            headless=args.headless,
+        )
+    except (EdaCliError, FileNotFoundError, ValueError, json.JSONDecodeError) as exc:
+        print(f"[ERROR] verify 失败：{exc}", file=sys.stderr)
+        return 1
+
+    json_text = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
+    md_text = render_verify_markdown(result)
+    if args.out:
+        _write_text_file(args.out, json_text)
+    if args.md:
+        _write_text_file(args.md, md_text)
+    sys.stdout.write(json_text if args.json else md_text)
+    return 0 if result.get("passed") else 1
+
+
+def _cmd_rollback(args: argparse.Namespace) -> int:
+    try:
+        result = rollback_variant(args.target, verify_only=args.verify_only)
+    except (EdaCliError, FileNotFoundError, ValueError, json.JSONDecodeError) as exc:
+        print(f"[ERROR] rollback 失败：{exc}", file=sys.stderr)
+        return 1
+
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        print(f"source_dir: {result['source_dir']}")
+        print(f"variant_dir: {result['variant_dir']}")
+        print(f"variant_removed: {result['variant_removed']}")
+        print(f"original_sha256_unchanged: {result['original_sha256_unchanged']} ({result['original_file_count']} files)")
+    return 0 if result.get("ok") else 1
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -307,13 +422,47 @@ def build_parser() -> argparse.ArgumentParser:
     p_plan.add_argument("--cli", help="显式指定 lceda-pro.exe / easyeda-pro 路径")
     p_plan.set_defaults(func=_cmd_plan)
 
-    for name, help_text in (
-        ("apply", "在独立 .eprj3 副本中执行批量替换并同步 PCB（待实现）"),
-        ("verify", "关闭重开副本并执行 ERC/网表/PCB/DRC/BOM 无损复验（待实现）"),
-        ("rollback", "清理失败或不需要的派生副本并核对原工程完整性（待实现）"),
-    ):
-        stub = sub.add_parser(name, help=help_text)
-        stub.set_defaults(func=_cmd_not_implemented)
+    p_apply = sub.add_parser("apply", help="在独立 .eprj3 副本中执行原子批量替换、同步 PCB 并关闭重开复验")
+    p_apply.add_argument("project", help="原始 .eprj3 工程文件夹或清单文件路径（绝不原地修改）")
+    p_apply.add_argument("--plan", help="直接应用 `one-less-reel plan --out` 生成的方案 JSON")
+    p_apply.add_argument("--out-dir", help="派生变体输出目录（默认同级 <工程名>_lowcost）")
+    p_apply.add_argument("--profile", help="未传 --plan 时使用的计费配置 ID 或 YAML 路径")
+    p_apply.add_argument("--boards", type=int, default=5, help="未传 --plan 时的打样板数（默认 5）")
+    p_apply.add_argument("--lock", action="append", help="未传 --plan 时锁定的位号")
+    p_apply.add_argument("--lock-lcsc", action="append", help="未传 --plan 时锁定的立创编号")
+    p_apply.add_argument("--no-preferred", action="store_true", help="仅允许替换为基础库")
+    p_apply.add_argument("--policy", help="安全护栏 YAML 路径")
+    p_apply.add_argument("--catalog", help="离线电阻快照 JSON 路径")
+    p_apply.add_argument("--roles", help="可选：LLM 电路角色标注 JSON 路径")
+    p_apply.add_argument("--force", action="store_true", help="允许覆盖已存在的 --out-dir（仅在全批校验通过后原子替换）")
+    p_apply.add_argument("--no-pcb-sync", action="store_true", help="跳过 pcb_Document.importChanges 同步")
+    p_apply.add_argument("--no-verify", action="store_true", help="跳过关闭重开回读校验（不推荐）")
+    p_apply.add_argument("--keep-failed-staging", action="store_true", help="失败时保留临时 staging 目录以便排障")
+    p_apply.add_argument("--inject-failure-at", type=int, help="测试用：在第 N 步（从 1 起）注入无效 primitiveId 以验证原子中止")
+    p_apply.add_argument("--report", help="将执行与复验审计 JSON 保存到文件")
+    p_apply.add_argument("--md", help="将复验 Markdown 报告保存到文件")
+    p_apply.add_argument("--json", action="store_true", help="标准输出改为 JSON")
+    p_apply.add_argument("--headless", action="store_true", help="以无头模式打开临时副本")
+    p_apply.add_argument("--cli", help="显式指定 lceda-pro.exe / easyeda-pro 路径")
+    p_apply.set_defaults(func=_cmd_apply)
+
+    p_verify = sub.add_parser("verify", help="分别从磁盘重开原工程与派生副本，执行跨端无损复验")
+    p_verify.add_argument("source", help="原始 .eprj3 工程文件夹或清单文件路径")
+    p_verify.add_argument("variant", help="派生 .eprj3 副本文件夹或清单文件路径")
+    p_verify.add_argument("--plan", help="可选：用于核对预期替换料号的 plan JSON")
+    p_verify.add_argument("--manifest", help="可选：apply 生成的 .olr_manifest.json 路径")
+    p_verify.add_argument("--out", help="保存复验 JSON 路径")
+    p_verify.add_argument("--md", help="保存复验 Markdown 路径")
+    p_verify.add_argument("--json", action="store_true", help="标准输出改为 JSON")
+    p_verify.add_argument("--headless", action="store_true", help="以无头模式打开工程")
+    p_verify.add_argument("--cli", help="显式指定 lceda-pro.exe / easyeda-pro 路径")
+    p_verify.set_defaults(func=_cmd_verify)
+
+    p_rollback = sub.add_parser("rollback", help="删除已追踪的派生副本并核验原工程 SHA-256 零变动")
+    p_rollback.add_argument("target", help="派生副本目录路径或对应的 .olr_manifest.json 文件路径")
+    p_rollback.add_argument("--verify-only", action="store_true", help="仅核验原工程 SHA-256，不删除副本")
+    p_rollback.add_argument("--json", action="store_true", help="标准输出改为 JSON")
+    p_rollback.set_defaults(func=_cmd_rollback)
 
     return parser
 

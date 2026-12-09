@@ -18,13 +18,39 @@ description: >-
 4. **先探活再操作**：开始前先运行 `one-less-reel doctor` 确认本机客户端版本、桥接状态与运行模式；绝不调用 `lceda-pro stop` 或关闭用户打开的 `origin: user` 窗口。
 5. **如实标注报价口径**：输出估算金额时必须注明所用 `pricing/*.yaml` 配置文件、`catalog/` 快照日期，并提示正式下单前以嘉立创 SMT 官网实时报价与库存为准。
 
-## 当前可用命令
+## 标准工作流命令
 
 ```bash
+# 1. 探活与版本检查
 one-less-reel doctor
-one-less-reel scan [project.eprj3] --profile jlc_cn_economy --out scan.json --md scan.md
+
+# 2. 只读扫描基线 BOM 与网络拓扑
+one-less-reel scan <project.eprj3> --profile jlc_cn_economy --out scan.json --md scan.md
+
+# 3. 结合约束（--lock / --lock-lcsc / --profile / --boards / --roles）生成换料方案
 one-less-reel plan --scan scan.json --profile jlc_cn_economy --boards 5 --lock R4,R5 --verify-targets --out plan.json --md plan.md
+
+# 4. 仅当 recommendation == APPLY_VARIANT 且用户确认后，在独立副本执行替换并关闭重开复验
+one-less-reel apply <project.eprj3> --plan plan.json --out-dir <project_lowcost> --report apply.json --md verify.md
+
+# 5. 如需独立复验或清理派生副本并核对原工程 SHA-256
+one-less-reel verify <project.eprj3> <project_lowcost> --plan plan.json
+one-less-reel rollback <project_lowcost>
+
+# 可选：刷新离线基础库/优选库电阻快照
 python scripts/build_catalog_snapshot.py
 ```
 
-*(后续 `apply` / `verify` / `rollback` 命令上线后将同步补充详细参数与输出 Schema。)*
+### 可选角色标注 JSON 格式（`--roles roles.json`）
+
+大模型可结合 `scan.json` 中每个电阻的 `net_names` 与 `connected_peers` 生成如下文件；**仅允许收紧锁定，绝不能解锁 `rules/safety_policy.yaml` 的确定性硬锁**：
+
+```json
+{
+  "R6": {
+    "role": "rc_timing",
+    "lock_recommended": true,
+    "reason": "连接至 U2.TRIG 与 U2.THRES 构成 555 充放电定时网络，建议锁定维持原阻值与温漂特性。"
+  }
+}
+```
