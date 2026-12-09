@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import json
+import tempfile
 import unittest
+from pathlib import Path
 from typing import Any
 
+from one_less_reel.eda_bridge import count_disk_documents
 from one_less_reel.planner import (
     _apply_verified_lib_devices,
     check_replacement_non_downgrade,
@@ -13,7 +17,11 @@ from one_less_reel.planner import (
     render_plan_markdown,
 )
 from one_less_reel.scanner import build_scan_report, is_global_power_rail, render_scan_markdown
-from one_less_reel.spec_parser import extract_resistor_spec_from_eda_props, normalize_part_class
+from one_less_reel.spec_parser import (
+    classify_component_as_resistor,
+    extract_resistor_spec_from_eda_props,
+    normalize_part_class,
+)
 
 
 def _make_resistor_node(
@@ -104,6 +112,53 @@ class ScannerAndSpecHelpersTests(unittest.TestCase):
             self.assertTrue(is_global_power_rail(rail), rail)
         for sig in ("VREF", "CC1", "FB", "LED1_A", "USB_DP", "12", ""):
             self.assertFalse(is_global_power_rail(sig), sig)
+
+    def test_classify_component_ignores_prose_resistance_mentions(self) -> None:
+        non_resistors = [
+            ("U1", {"LCSC Part Name": "555精密定时器", "Description": "由单个外部电阻和电容网络控制"}),
+            ("C1", {"LCSC Part Name": "22uF ±10% 10V", "Description": "容值:22uF;等效串联电阻(ESR):3Ω@100kHz;"}),
+            ("Q1", {"Type": "P沟道", "Description": "导通电阻(RDS(on)):52mΩ@4.5V;"}),
+            ("L1", {"Type": "绕线片式电感", "Description": "电感值:2.2nH;直流电阻(DCR):90mΩ;"}),
+            ("FB1", {"LCSC Part Name": "单路 0402磁珠 阻抗600Ω@100MHz", "Description": "直流电阻(DCR):520mΩ;"}),
+            (None, {"LCSC Part Name": "22uF ±10% 10V", "Description": "容值:22uF;等效串联电阻(ESR):3Ω@100kHz;"}),
+        ]
+        for des, props in non_resistors:
+            self.assertFalse(classify_component_as_resistor(des, props), f"false positive for {des}: {props}")
+
+        real_resistors = [
+            ("R1", {"Type": "厚膜电阻", "LCSC Part Name": "厚膜电阻 10kΩ ±1% 62.5mW"}),
+            ("R2", {"Type": "薄膜电阻", "LCSC Part Name": "薄膜电阻 5.1kΩ ±0.1% 100mW"}),
+            (None, {"Type": "-", "LCSC Part Name": "30Ω (300) ±5%", "Description": "电阻类型:-;阻值:-;"}),
+        ]
+        for des, props in real_resistors:
+            self.assertTrue(classify_component_as_resistor(des, props), f"missed resistor {des}: {props}")
+
+    def test_count_disk_documents_prefers_eprj3_manifest_profile(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "sch" / "S1").mkdir(parents=True)
+            for name in ("P1.esch2", "P2.esch2", "sim1.esch2", "sim2.esch2"):
+                (root / "sch" / "S1" / name).write_text("", encoding="utf-8")
+            (root / "pcb").mkdir()
+            (root / "pcb" / "PCB1.epcb2").write_text("", encoding="utf-8")
+            manifest = root / "demo.eprj3"
+            manifest.write_text(
+                json.dumps(
+                    {
+                        "profile": {
+                            "schematics": {"sch1": {"uuid": "sch1"}},
+                            "sheets": {
+                                "p1": {"uuid": "p1", "schematic_uuid": "sch1"},
+                                "p2": {"uuid": "p2", "schematic_uuid": "sch1"},
+                                "sim": {"uuid": "sim", "schematic_uuid": "sim_sch"},
+                            },
+                            "pcbs": {"pcb1": {"uuid": "pcb1"}},
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            self.assertEqual(count_disk_documents(root, manifest), (2, 1))
 
     def test_normalize_part_class_prefers_preferred_before_extended(self) -> None:
         self.assertEqual(normalize_part_class("Basic Part"), "basic")

@@ -18,6 +18,7 @@ from .eda_bridge import (
     eda_session,
     invoke_js,
     resolve_eprj3_path,
+    temp_project_copy,
 )
 from .pricing import calculate_feeder_fees, list_pricing_profiles, load_pricing_profile
 from .spec_parser import (
@@ -662,21 +663,38 @@ def scan_project(
         if record_hashes:
             before_hashes = compute_project_hashes(project_dir)
 
-    with eda_session(
-        cli_path,
-        project_path=eprj3_file,
-        session_id=session_id,
-        headless=headless,
-    ) as (active_sid, owned):
-        raw_scan = invoke_js(
+    if eprj3_file is not None and session_id is None:
+        # Open an isolated throwaway copy so two-way sync never touches older .eprj3/.ecfg metadata on disk.
+        with temp_project_copy(eprj3_file) as (_, ro_manifest):
+            with eda_session(
+                cli_path,
+                project_path=ro_manifest,
+                headless=headless,
+                reuse_existing=False,
+            ) as (active_sid, _):
+                raw_scan = invoke_js(
+                    cli_path,
+                    active_sid,
+                    SCAN_JS,
+                    args={"restoreTab": False},
+                    timeout_ms=timeout_ms,
+                )
+    else:
+        with eda_session(
             cli_path,
-            active_sid,
-            SCAN_JS,
-            args={"restoreTab": not owned},
-            timeout_ms=timeout_ms,
-        )
-        if not isinstance(raw_scan, dict):
-            raise EdaCliError(f"Unexpected scan return type: {type(raw_scan).__name__}")
+            project_path=eprj3_file,
+            session_id=session_id,
+            headless=headless,
+        ) as (active_sid, owned):
+            raw_scan = invoke_js(
+                cli_path,
+                active_sid,
+                SCAN_JS,
+                args={"restoreTab": not owned},
+                timeout_ms=timeout_ms,
+            )
+    if not isinstance(raw_scan, dict):
+        raise EdaCliError(f"Unexpected scan return type: {type(raw_scan).__name__}")
 
     report = build_scan_report(
         raw_scan,
@@ -685,7 +703,7 @@ def scan_project(
         project_hashes=before_hashes,
     )
     if project_dir is not None:
-        expected_pages, _ = count_disk_documents(project_dir)
+        expected_pages, _ = count_disk_documents(project_dir, eprj3_file)
         loaded_pages = sum(len(s.get("pages") or []) for s in report["project"].get("schematics") or [])
         if expected_pages > 0 and loaded_pages < expected_pages:
             raise EdaCliError(

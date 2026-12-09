@@ -20,6 +20,7 @@ from .eda_bridge import (
     fetch_lib_devices,
     invoke_js,
     resolve_eprj3_path,
+    temp_project_copy,
 )
 from .planner import check_replacement_non_downgrade, load_safety_policy
 from .scanner import designator_sort_key
@@ -1069,10 +1070,12 @@ def verify_variant(
     src_hashes = compute_project_hashes(src_dir)
     var_hashes = compute_project_hashes(var_dir)
 
-    with eda_session(cli_path, project_path=src_manifest, headless=headless, reuse_existing=False) as (sid1, _):
-        baseline = invoke_js(cli_path, sid1, CAPTURE_SNAPSHOT_JS, timeout_ms=timeout_ms)
-    with eda_session(cli_path, project_path=var_manifest, headless=headless, reuse_existing=False) as (sid2, _):
-        variant = invoke_js(cli_path, sid2, CAPTURE_SNAPSHOT_JS, timeout_ms=timeout_ms)
+    with temp_project_copy(src_manifest) as (_, ro_src):
+        with eda_session(cli_path, project_path=ro_src, headless=headless, reuse_existing=False) as (sid1, _):
+            baseline = invoke_js(cli_path, sid1, CAPTURE_SNAPSHOT_JS, timeout_ms=timeout_ms)
+    with temp_project_copy(var_manifest) as (_, ro_var):
+        with eda_session(cli_path, project_path=ro_var, headless=headless, reuse_existing=False) as (sid2, _):
+            variant = invoke_js(cli_path, sid2, CAPTURE_SNAPSHOT_JS, timeout_ms=timeout_ms)
 
     expected_replacements = replacements if (plan is not None or manifest_check is not None) else None
     comparison = compare_board_snapshots(baseline, variant, expected_replacements)

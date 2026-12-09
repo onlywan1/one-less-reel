@@ -9,6 +9,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import time
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -360,9 +361,45 @@ def compute_project_hashes(project_dir: str | Path) -> dict[str, str]:
     return hashes
 
 
-def count_disk_documents(project_dir: str | Path) -> tuple[int, int]:
-    """Return (esch2_page_count, epcb2_count) stored on disk inside an .eprj3 project directory."""
+def count_disk_documents(project_dir: str | Path, manifest_file: str | Path | None = None) -> tuple[int, int]:
+    """Return (schematic_sheet_count, pcb_count) declared in the .eprj3 JSON manifest.
+
+    Prefer `profile.sheets` (linked to `profile.schematics`) and `profile.pcbs` over raw
+    directory globbing because `.eprj3` folders may also hold simulation pages or CBB blocks
+    under `sch/` that `dmt_Schematic.getAllSchematicsInfo()` does not list as board sheets.
+    """
     root = Path(project_dir).expanduser().resolve()
+    manifest = Path(manifest_file).expanduser().resolve() if manifest_file else None
+    if manifest is None:
+        manifests = sorted(root.glob("*.eprj3"))
+        if len(manifests) == 1:
+            manifest = manifests[0]
+
+    if manifest and manifest.is_file():
+        try:
+            data = json.loads(manifest.read_text(encoding="utf-8"))
+            profile = data.get("profile") if isinstance(data, dict) else None
+            if isinstance(profile, dict) and ("sheets" in profile or "pcbs" in profile):
+                schematics = profile.get("schematics")
+                sheets = profile.get("sheets")
+                pcbs = profile.get("pcbs")
+                if isinstance(sheets, dict) and isinstance(schematics, dict):
+                    valid_sch_uuids = set(schematics.keys())
+                    sheet_count = sum(
+                        1
+                        for s in sheets.values()
+                        if isinstance(s, dict)
+                        and (not valid_sch_uuids or s.get("schematic_uuid") in valid_sch_uuids)
+                    )
+                elif isinstance(sheets, dict):
+                    sheet_count = len(sheets)
+                else:
+                    sheet_count = 0
+                pcb_count = len(pcbs) if isinstance(pcbs, dict) else 0
+                return sheet_count, pcb_count
+        except (OSError, json.JSONDecodeError):
+            pass
+
     sch_dir = root / "sch"
     pcb_dir = root / "pcb"
     sch_pages = len(list(sch_dir.rglob("*.esch2"))) if sch_dir.is_dir() else 0
@@ -441,7 +478,7 @@ def open_project(
 ) -> str:
     """Open an .eprj3 project via the desktop CLI and return its sessionId."""
     project_dir, manifest = resolve_eprj3_path(eprj3_file)
-    expected_pages, expected_pcbs = count_disk_documents(project_dir)
+    expected_pages, expected_pcbs = count_disk_documents(project_dir, manifest)
     path_str = manifest.as_posix()
     cli_args = ["open", "--path", path_str, "--headless", "true" if headless else "false"]
     value = _require_ok(run_cli(cli_path, cli_args, timeout_s=timeout_s), "open")
@@ -494,6 +531,35 @@ def _same_path(left: str | None, right: Path) -> bool:
         return os.path.normcase(str(Path(left).resolve())) == os.path.normcase(str(right.resolve()))
     except OSError:
         return False
+
+
+@contextlib.contextmanager
+def temp_project_copy(
+    project_path: str | Path,
+) -> Iterator[tuple[Path, Path]]:
+    """Copy an .eprj3 folder project into a throwaway ASCII directory for truly zero-mutation reads.
+
+    JLCEDA Pro opens `.eprj3` folders in two-way sync mode and can rewrite manifest/`.ecfg`
+    metadata even during read-only inspection of older projects.
+    """
+    src_dir, src_manifest = resolve_eprj3_path(project_path)
+    base = get_ascii_temp_dir() / f"olr_ro_{uuid.uuid4().hex[:8]}"
+    copy_dir = base / "proj"
+    base.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(src_dir, copy_dir)
+    try:
+        yield copy_dir, copy_dir / src_manifest.name
+    finally:
+        for delay in (0.25, 0.5, 1.0, 0.0):
+            try:
+                if base.exists():
+                    shutil.rmtree(base)
+                break
+            except OSError:
+                if delay > 0:
+                    time.sleep(delay)
+                else:
+                    shutil.rmtree(base, ignore_errors=True)
 
 
 @contextlib.contextmanager

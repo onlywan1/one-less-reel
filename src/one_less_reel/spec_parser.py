@@ -316,37 +316,93 @@ def parse_kv_description(description: str | None) -> dict[str, str]:
     return result
 
 
+_RESISTOR_CATEGORY_TOKENS = (
+    "resistor",
+    "电阻",
+    "排阻",
+    "varistor",
+    "压敏",
+    "热敏",
+    "thermistor",
+    "potentiometer",
+    "电位器",
+)
+_NON_RESISTOR_CATEGORY_TOKENS = (
+    "capacitor",
+    "电容",
+    "inductor",
+    "电感",
+    "ferrite",
+    "磁珠",
+    "mosfet",
+    "沟道",
+    "transistor",
+    "三极管",
+    "diode",
+    "二极管",
+    "rectifier",
+    "led",
+    "发光二极",
+    "relay",
+    "继电器",
+    "crystal",
+    "oscillator",
+    "晶振",
+    "timer",
+    "定时器",
+    "connector",
+    "连接器",
+    "switch",
+    "开关",
+    "regulator",
+    "稳压",
+    "amplifier",
+    "放大器",
+    "mcu",
+    "单片机",
+)
+_NON_RESISTOR_DESIGNATOR_RE = re.compile(r"^(?:U|IC|Q|M|C|L|FB|D|LED|J|P|CN|H|SW|K|Y|X|T|F|TP|MH|BT)\d+", re.IGNORECASE)
+
+
 def classify_component_as_resistor(
     designator: str | None,
     props: dict[str, Any],
     lib_device: dict[str, Any] | None = None,
 ) -> bool:
-    """Heuristically identify whether a placed BOM part is in the resistor family.
+    """Identify whether a placed BOM part belongs to the resistor family without matching prose specs.
 
-    Safety filtering (arrays, potentiometers, current-sense, NTC/PTC, varistors, etc.)
-    is enforced afterward by `planner.py` using `rules/safety_policy.yaml` so every
-    rejected resistor carries an explicit audit reason instead of silently vanishing.
+    Avoids substring checks against unstructured descriptions (which cause false positives on
+    capacitors mentioning '等效串联电阻(ESR)', MOSFETs mentioning '导通电阻(RDS(on))', and
+    inductors/beads mentioning '直流电阻(DCR)'). Special resistors (arrays, thin-film, NTC/PTC,
+    varistors, current-sense, potentiometers) still return True so `planner.py` can emit explicit
+    safety-policy audit rejections instead of silently dropping them.
     """
     lib_other = (lib_device or {}).get("otherProperty") or {}
-    text_blob = " ".join(
-        str(v)
-        for v in (
-            props.get("Type"),
-            props.get("LCSC Part Name"),
-            props.get("Description"),
-            lib_other.get("Type"),
-            lib_other.get("LCSC Part Name"),
-            (lib_device or {}).get("description"),
-        )
-        if v
+    type_blob = " ".join(str(v) for v in (props.get("Type"), lib_other.get("Type")) if v).lower()
+    name_blob = " ".join(
+        str(v) for v in (props.get("LCSC Part Name"), lib_other.get("LCSC Part Name")) if v
     ).lower()
-    if any(tok in text_blob for tok in ("resistor", "电阻", "排阻", "varistor", "压敏", "热敏", "thermistor", "potentiometer", "电位器")):
+
+    if any(tok in type_blob for tok in _NON_RESISTOR_CATEGORY_TOKENS):
+        return False
+    if any(tok in type_blob for tok in _RESISTOR_CATEGORY_TOKENS):
         return True
+
+    if any(tok in name_blob for tok in _NON_RESISTOR_CATEGORY_TOKENS):
+        return False
+    if any(tok in name_blob for tok in _RESISTOR_CATEGORY_TOKENS):
+        return True
+
+    kv_keys = {
+        k.strip().lower()
+        for desc in (props.get("Description"), (lib_device or {}).get("description"))
+        for k in parse_kv_description(desc).keys()
+    }
+    if kv_keys & {"电阻类型", "阻值", "resistance"}:
+        return not bool(_NON_RESISTOR_DESIGNATOR_RE.match((designator or "").strip()))
+
     des = (designator or "").strip().upper()
     if re.match(r"^R(?:N|P)?\d+", des):
-        # Avoid treating ferrite beads / connectors / relays accidentally prefixed with R only when text clearly disagrees.
-        if any(tok in text_blob for tok in ("capacitor", "电容", "inductor", "电感", "relay", "继电器", "diode", "二极管", "mosfet", "crystal", "晶振")):
-            return False
         return True
     return False
 
