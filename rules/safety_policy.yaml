@@ -1,0 +1,79 @@
+version: "0.1"
+description: 少换一盘（one-less-reel）确定性安全换料闸门配置
+
+supported_component_types:
+  - chip_resistor_fixed
+
+supported_packages:
+  - "0402"
+  - "0603"
+  - "0805"
+
+# 严格同阻值不降级策略（MVP 核心默认档）
+non_downgrade:
+  require_exact_package: true
+  require_exact_resistance: true
+  resistance_rel_tol: 1.0e-6
+  require_tolerance_equal_or_tighter: true
+  require_power_equal_or_higher: true
+  require_voltage_equal_or_higher: true
+  reject_if_any_required_spec_missing: true
+  required_fields_resistor:
+    - package
+    - resistance_ohms
+    - tolerance_fraction
+    - power_mw
+    - voltage_v
+
+# 命中任意高危关键词（器件描述/型号/值）一律拒换并转人工
+blocked_part_keywords:
+  - current sense
+  - shunt
+  - 采样
+  - 检流
+  - fuse
+  - fusible
+  - 熔断
+  - 保险
+  - pulse
+  - surge
+  - 抗浪涌
+  - high voltage
+  - 高压
+  - sulfur
+  - 抗硫化
+  - potentiometer
+  - trimmer
+  - 可调
+  - array
+  - network
+  - 排阻
+  - alloy
+  - 合金
+  - thin film
+  - 薄膜
+  - ntc
+  - ptc
+  - varistor
+  - 压敏
+  - 0.1%
+  - 0.05%
+  - 0.01%
+  - automotive
+  - aec-q200
+  - 车规
+
+# 若电阻任一端连接到命中以下正则的 IC 引脚名，硬锁禁止自动替换（优先级高于 LLM 角色分类）
+hard_lock_pin_name_patterns:
+  - "^(V?FB|ADJ|COMP|SS|RT|CT|FREQ|SYNC|TON)$"
+  - "^(CC[12]|SBU[12])$"
+  - "^(PROG|ISET|RSET|RISET|ILIM|OCSET|VSET|CFG[1-3]?)$"
+  - "^(I?SENSE[PN+-]?|CS[PN+-]?|SHUNT[PN+-]?|VIN[PN]|RS[PN])$"
+  - "^(XTAL.*|OSC.*|CLK.*|XIN|XOUT)$"
+  - "^(USB_?D[PM]|D[+-]|DP[12]?|DM[12]?|DN[12]?|RF.*|ANT.*)$"
+  - "^(VREF.*|AREF.*|REF[INOUT]*|IREF)$"
+
+# 若电阻任一端网络名命中以下正则，同样硬锁
+hard_lock_net_name_patterns:
+  - "(^|_)(FB|VFB|ADJ|COMP|CC1|CC2|PROG|ISET|ISENSE|CS|XTAL|OSC|HSE|LSE|VREF|RF|ANT)($|_)"
+  - "(^|_)(USB_?D[PM]|D_?[PN])($|_)"

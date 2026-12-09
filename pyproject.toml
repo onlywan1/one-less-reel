@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "one-less-reel"
+version = "0.1.0"
+description = "少换一盘：面向嘉立创 EDA 专业版 (.eprj3) 的 SMT 小批量换料决策与低成本变体派生 Agent"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = [
+    "PyYAML>=6.0",
+]
+
+[project.scripts]
+one-less-reel = "one_less_reel.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

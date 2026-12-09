@@ -1,0 +1,17 @@
+profile_id: jlc_cn_standard
+display_name: 嘉立创国内 SMT 标准型（参考口径）
+currency: CNY
+usd_to_cny_ref: 7.25
+verified_date: "2026-12-09"
+source_note: >-
+  依据嘉立创 SMT 公开计费说明整理：标准型产线中基础库与扩展库均可按同口径收取换料费
+  （参考约 ¥8/种，以实时报价为准）。切换本配置用于验证“基础库替换无换料费差额时不盲目改版”。
+assembly_sides: single_or_double
+feeder_fee_per_unique_part:
+  basic: 8.0
+  preferred: 8.0
+  extended: 8.0
+  unknown: null
+rules:
+  require_full_part_elimination: true
+  note: 当 basic 与 extended 换料费相同时，单纯“扩展转基础”通常无法消除换料费。

@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+.pytest_cache/
+.env
+.env.*
+tmp/
+.olr_work/
+*.bak
+.DS_Store
+Thumbs.db

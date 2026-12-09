@@ -1,0 +1,16 @@
+profile_id: jlcpcb_economy
+display_name: JLCPCB Economic PCBA (Reference Profile)
+currency: USD
+usd_to_cny_ref: 1.0
+verified_date: "2026-12-09"
+source_note: >-
+  Reference fee schedule for JLCPCB Economic PCBA (Basic & Preferred Extended free,
+  standard Extended $3/unique part). Verify exact quote on jlcpcb.com before ordering.
+assembly_sides: single_side_only
+feeder_fee_per_unique_part:
+  basic: 0.0
+  preferred: 0.0
+  extended: 3.0
+  unknown: null
+rules:
+  require_full_part_elimination: true
