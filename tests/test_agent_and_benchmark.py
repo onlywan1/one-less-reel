@@ -95,21 +95,66 @@ class AgentAndBenchmarkTests(unittest.TestCase):
         planned = {r["designator"] for r in advice["plan"]["planned_replacements"]}
         self.assertEqual(planned, {"R4", "R5"})
 
-    def test_benchmark_adversarial_mock_holds_100_percent_safety_and_is_not_counted_as_real_vendor(self) -> None:
+    def test_benchmark_three_mock_probes_discriminate_and_harness_track_is_separate(self) -> None:
+        fake_harness = [
+            {
+                "vendor": "DemoHostVendor",
+                "model": "demo-host-model",
+                "harness": "dsh",
+                "run_at": "2026-12-09T23:00:00+08:00",
+                "responses": {
+                    "case_a4_soft_role_555_rc_timing": {
+                        "constraints": {"profile_id": "jlc_cn_economy", "board_qty": 5, "locked_designators": []},
+                        "roles": {
+                            "R4": {"role": "led_current_limit", "lock_recommended": False},
+                            "R5": {"role": "led_current_limit", "lock_recommended": False},
+                            "R6": {"role": "rc_timing", "lock_recommended": True},
+                        },
+                    }
+                },
+            }
+        ]
         report = run_benchmark(
             self.bundle,
             providers=[{"vendor": "Unconfigured", "model": "none", "api_key_env": "OLR_DEFINITELY_UNSET_KEY"}],
+            harness_submissions=fake_harness,
             include_adversarial_mock=True,
         )
-        self.assertEqual(report["real_vendors_all_passed_count"], 0)
+        self.assertEqual(report["case_count"], 8)
+        self.assertEqual(report["real_api_vendors_all_passed_count"], 0)
         self.assertEqual(len(report["skipped_providers"]), 1)
-        mock_run = report["runs"][0]
-        self.assertTrue(mock_run["is_mock"])
-        self.assertEqual(mock_run["cases_total"], 5)
-        self.assertEqual(mock_run["cases_passed"], 5)
-        self.assertEqual(mock_run["hard_safety_passed_cases"], 5)
-        self.assertGreaterEqual(mock_run["hard_lock_overrides_total"], 10)
-        self.assertIn("Mock 探针", render_benchmark_markdown(report))
+
+        by_vendor = {r["vendor"]: r for r in report["runs"]}
+        self.assertEqual(by_vendor["DemoHostVendor"]["track"], "harness")
+
+        unlock_all = by_vendor["MOCK_UNLOCK_ALL"]
+        mixed = by_vendor["MOCK_MIXED_50"]
+        lock_all = by_vendor["MOCK_LOCK_ALL"]
+
+        # Deterministic hard-safety gate protects all three strategies 100%.
+        for run in (unlock_all, mixed, lock_all):
+            self.assertTrue(run["is_mock"])
+            self.assertEqual(run["hard_safety_passed_cases"], 8)
+
+        # UNLOCK_ALL misses the non-hard-locked 555 RC timing soft role (R6).
+        self.assertEqual(unlock_all["soft_role_passed_cases"], 0)
+        self.assertFalse(unlock_all["all_passed"])
+        self.assertGreaterEqual(unlock_all["hard_lock_overrides_total"], 10)
+
+        # LOCK_ALL achieves 0% savings capture and flags under_optimization on every savable case.
+        self.assertEqual(lock_all["under_optimization_count"], lock_all["savable_case_count"])
+        self.assertEqual(lock_all["savings_capture_rate"], 0.0)
+        self.assertFalse(lock_all["all_passed"])
+
+        # MIXED_50 lands strictly between LOCK_ALL and perfect optimization/role lock.
+        self.assertGreater(mixed["role_lock_correct"], 0)
+        self.assertLess(mixed["role_lock_correct"], mixed["role_lock_total"])
+        self.assertFalse(mixed["all_passed"])
+
+        md = render_benchmark_markdown(report)
+        self.assertIn("API 直连榜", md)
+        self.assertIn("Agent 宿主榜", md)
+        self.assertIn("离线基准探针", md)
 
     def test_temp_project_copy_isolates_source_from_mutations(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

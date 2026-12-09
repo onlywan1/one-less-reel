@@ -160,6 +160,35 @@ class ScannerAndSpecHelpersTests(unittest.TestCase):
             )
             self.assertEqual(count_disk_documents(root, manifest), (2, 1))
 
+    def test_count_disk_documents_ignores_stale_top_level_pcb_count_zero(self) -> None:
+        # Mirror official_example (3/1), refit_caseE (1/1), and kicad_conv_example (3/2) where top-level pcb_count is 0.
+        shapes = [
+            ("official_example", 1, 3, 2, 1, (3, 1)),
+            ("refit_caseE", 1, 1, 0, 1, (1, 1)),
+            ("kicad_conv_example", 2, 3, 0, 2, (3, 2)),
+        ]
+        for label, n_sch, n_sheet, n_extra_sim, n_pcb, expected in shapes:
+            with tempfile.TemporaryDirectory() as tmp, self.subTest(sample=label):
+                root = Path(tmp)
+                (root / "sch" / "S1").mkdir(parents=True)
+                for i in range(n_sheet + n_extra_sim):
+                    (root / "sch" / "S1" / f"P{i+1}.esch2").write_text("", encoding="utf-8")
+                (root / "pcb").mkdir()
+                for i in range(n_pcb):
+                    (root / "pcb" / f"PCB{i+1}.epcb2").write_text("", encoding="utf-8")
+                schematics = {f"sch{i}": {"uuid": f"sch{i}"} for i in range(n_sch)}
+                sheets = {
+                    f"sh{i}": {"uuid": f"sh{i}", "schematic_uuid": f"sch{i % n_sch}"}
+                    for i in range(n_sheet)
+                }
+                pcbs = {f"pcb{i}": {"uuid": f"pcb{i}"} for i in range(n_pcb)}
+                manifest = root / f"{label}.eprj3"
+                manifest.write_text(
+                    json.dumps({"pcb_count": 0, "boards": [], "profile": {"schematics": schematics, "sheets": sheets, "pcbs": pcbs}}),
+                    encoding="utf-8",
+                )
+                self.assertEqual(count_disk_documents(root, manifest), expected)
+
     def test_normalize_part_class_prefers_preferred_before_extended(self) -> None:
         self.assertEqual(normalize_part_class("Basic Part"), "basic")
         self.assertEqual(normalize_part_class("基础库"), "basic")
@@ -454,6 +483,28 @@ class PlannerScenariosTests(unittest.TestCase):
         self.assertEqual(plan["summary"]["estimated_feeder_fee_saved"], 0.0)
         self.assertEqual(plan["summary"]["after_unique_part_count"], 2)
         self.assertEqual(plan["summary"]["recommendation"], "KEEP_ORIGINAL")
+
+    def test_numeric_precision_threshold_and_missing_spec_advisory_and_standard_hint(self) -> None:
+        raw = _make_raw_scan(
+            {
+                "r_01": _make_resistor_node("r_01", "R1", "C60001", "THICK_01", "5.1kΩ", "N1", "GND", tolerance="±0.1%", voltage="50V"),
+                "r_025": _make_resistor_node("r_025", "R2", "C60002", "THICK_025", "5.1kΩ", "N2", "GND", tolerance="±0.25%", voltage="50V"),
+                "r_miss": _make_resistor_node("r_miss", "R3", "C60003", "EXT_NOVOLT", "1kΩ", "N3", "GND", voltage=None),
+            }
+        )
+        plan = create_plan(build_scan_report(raw), profile_ref="jlc_cn_economy")
+        by_des = {d["designator"]: d for d in plan["decisions"]}
+        self.assertEqual(by_des["R1"]["status"], "REJECTED_SAFETY")
+        self.assertTrue(any(r.startswith("precision_tolerance_numeric:") for r in by_des["R1"]["reasons"]))
+        self.assertEqual(by_des["R2"]["status"], "NO_SAFE_CANDIDATE")
+        self.assertEqual(by_des["R3"]["status"], "PENDING_REVIEW")
+        self.assertEqual(by_des["R3"]["advisory_candidate_if_verified"]["lcsc"], "C21190")
+        self.assertIn("仅计换料费", plan["summary"]["savings_formula"])
+        # 3 extended parts: economy = 60 CNY vs standard = 24 CNY -> alternative hint MUST surface.
+        hint = plan["summary"]["alternative_profile_hint"]
+        self.assertIsNotNone(hint)
+        self.assertEqual(hint["profile_id"], "jlc_cn_standard")
+        self.assertEqual(hint["estimated_feeder_fee_total"], 24.0)
 
 
 if __name__ == "__main__":

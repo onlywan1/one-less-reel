@@ -478,6 +478,8 @@ def create_plan(
         or ("package", "resistance_ohms", "tolerance_fraction", "power_mw", "voltage_v")
     )
     rel_tol = float(non_dg.get("resistance_rel_tol", 1.0e-6))
+    precision_tol_cap = non_dg.get("reject_tolerance_at_or_below")
+    precision_tol_cap_f = float(precision_tol_cap) if precision_tol_cap is not None else None
     blocked_keywords = list(policy.get("blocked_part_keywords") or [])
     pin_patterns = [re.compile(p, re.IGNORECASE) for p in (policy.get("hard_lock_pin_name_patterns") or ())]
     net_patterns = [re.compile(p, re.IGNORECASE) for p in (policy.get("hard_lock_net_name_patterns") or ())]
@@ -621,10 +623,56 @@ def create_plan(
             decision["status"] = "PENDING_REVIEW"
             if missing_fields:
                 decision["reasons"].append(f"missing_required_spec:{','.join(missing_fields)}")
-                decision["evidence"].append(f"缺少关键额定参数（{', '.join(missing_fields)}），按安全规则拒换转人工")
+                advisory_msg = (
+                    f"缺少关键额定参数（{', '.join(missing_fields)}），按安全规则绝不推断猜数、暂不自动替换（原料号照常计入当前换料费估算）"
+                )
+                if not spec.get("parse_warnings") and set(missing_fields) <= {"power_mw", "voltage_v"}:
+                    partial_matches = [
+                        cand
+                        for cand in catalog_items
+                        if cand.get("part_class") in ({"basic", "preferred"} if allow_preferred else {"basic"})
+                        and cand.get("package") == pkg
+                        and cand.get("resistance_ohms") is not None
+                        and spec.get("resistance_ohms") is not None
+                        and _resistances_equal(float(spec["resistance_ohms"]), float(cand["resistance_ohms"]), rel_tol)
+                        and all(cand.get(f) is not None for f in required_fields)
+                        and (
+                            spec.get("tolerance_fraction") is None
+                            or float(cand["tolerance_fraction"]) <= float(spec["tolerance_fraction"]) + 1e-12
+                        )
+                    ]
+                    if partial_matches:
+                        partial_matches.sort(key=lambda x: (0 if x.get("part_class") == "basic" else 1, -float(x.get("voltage_v") or 0), -float(x.get("power_mw") or 0)))
+                        top = partial_matches[0]
+                        decision["advisory_candidate_if_verified"] = {
+                            "lcsc": top["lcsc"],
+                            "mfr": top.get("mfr"),
+                            "part_class": top.get("part_class"),
+                            "power_mw": top.get("power_mw"),
+                            "voltage_v": top.get("voltage_v"),
+                            "tolerance_fraction": top.get("tolerance_fraction"),
+                            "fields_to_verify": missing_fields,
+                        }
+                        advisory_msg += (
+                            f"；若人工核对规格书确认 {', '.join(missing_fields)} 不高于候选 `{top['lcsc']}`"
+                            f"（{top['power_mw']:g}mW / {top['voltage_v']:g}V，{top['part_class']}），可考虑人工替换"
+                        )
+                decision["evidence"].append(advisory_msg)
             for pw in spec.get("parse_warnings") or ():
                 decision["reasons"].append(f"spec_parse_warning:{pw}")
                 decision["evidence"].append(f"规格解析存在字段冲突：{pw}")
+            decisions.append(decision)
+            continue
+
+        src_tol_val = spec.get("tolerance_fraction")
+        if precision_tol_cap_f is not None and src_tol_val is not None and float(src_tol_val) <= precision_tol_cap_f + 1e-12:
+            decision["status"] = "REJECTED_SAFETY"
+            decision["reasons"].append(
+                f"precision_tolerance_numeric:{float(src_tol_val)*100:g}%<={precision_tol_cap_f*100:g}%"
+            )
+            decision["evidence"].append(
+                f"数值公差 ±{float(src_tol_val)*100:g}% 达到精密电阻硬保护阈值（≤±{precision_tol_cap_f*100:g}%），拒换转人工"
+            )
             decisions.append(decision)
             continue
 
@@ -861,11 +909,49 @@ def create_plan(
         float(before_fees["estimated_feeder_fee_total"]) - float(after_fees["estimated_feeder_fee_total"]),
         4,
     )
+    eliminated_cnt = sum(1 for g in group_records.values() if g["eliminated"])
+    introduced_paid_reels = sorted(
+        {
+            r["target"]["lcsc"]
+            for r in planned_replacements
+            if not r["target"].get("already_on_board")
+            and (fee_for_part_class(profile, str(r["target"].get("part_class") or "")) or 0.0) > 0.0
+        }
+    )
+    ext_unit_fee = fee_for_part_class(profile, "extended") or 0.0
+    savings_formula = (
+        f"消除 {eliminated_cnt} 种扩展库唯一料号 × {ext_unit_fee:g} {profile.get('currency')}/种"
+        f" − 新增 {len(introduced_paid_reels)} 种收费料号 = {feeder_fee_saved:g} {profile.get('currency')}（仅计换料费，按单固定收取，不含阻容本体单价差）"
+    )
+    alternative_profile_hint: dict[str, Any] | None = None
+    if profile.get("profile_id") == "jlc_cn_economy":
+        try:
+            std_profile = load_pricing_profile("jlc_cn_standard")
+            std_after = calculate_feeder_fees(list(after_unique_map.values()), std_profile)
+            std_total = float(std_after["estimated_feeder_fee_total"])
+            eco_after = float(after_fees["estimated_feeder_fee_total"])
+            if std_profile.get("currency") == profile.get("currency") and std_total < eco_after:
+                diff = round(eco_after - std_total, 4)
+                alternative_profile_hint = {
+                    "profile_id": "jlc_cn_standard",
+                    "estimated_feeder_fee_total": std_total,
+                    "currency": std_profile.get("currency"),
+                    "delta_vs_current_after": diff,
+                    "message": (
+                        f"当前扩展库料种占比较高：同 BOM 按 `jlc_cn_standard`（标准型，每料种参考 "
+                        f"{fee_for_part_class(std_profile, 'extended'):g} {std_profile.get('currency')}）"
+                        f"估算换料费为 {std_total:g} {std_profile.get('currency')}，低于经济型优化后的 "
+                        f"{eco_after:g} {profile.get('currency')}（差额 {diff:g} {profile.get('currency')}，"
+                        "实际下单请同时核对基础工程费/焊接费差异）。"
+                    ),
+                }
+        except (FileNotFoundError, ValueError):
+            alternative_profile_hint = None
+
     recommendation = "APPLY_VARIANT" if (planned_replacements and feeder_fee_saved > 0.0) else "KEEP_ORIGINAL"
     recommendation_text = (
         f"建议派生低成本副本：替换 {len(planned_replacements)} 颗电阻，消除 "
-        f"{sum(1 for g in group_records.values() if g['eliminated'])} 种扩展库料号，"
-        f"预计节省换料费 {feeder_fee_saved:g} {profile.get('currency')}。"
+        f"{eliminated_cnt} 种扩展库料号，预计节省换料费 {feeder_fee_saved:g} {profile.get('currency')}（按单换料费，不含阻容本体单价差）。"
         if recommendation == "APPLY_VARIANT"
         else "当前约束与计费口径下无法消除任何换料费，建议维持原工程不动、一颗不换。"
     )
@@ -921,6 +1007,8 @@ def create_plan(
             "before_feeder_fee": before_fees["estimated_feeder_fee_total"],
             "after_feeder_fee": after_fees["estimated_feeder_fee_total"],
             "estimated_feeder_fee_saved": feeder_fee_saved,
+            "savings_formula": savings_formula,
+            "alternative_profile_hint": alternative_profile_hint,
             "estimated_unit_price_delta": (
                 round(unit_price_delta_sum, 4) if (planned_replacements and unit_price_all_known) else None
             ),
@@ -988,7 +1076,7 @@ def render_plan_markdown(plan: dict[str, Any]) -> str:
         f"- **结论**：`{summary.get('recommendation')}` — {summary.get('recommendation_text')}",
         f"- **计费口径**：{constraints.get('profile_display_name')}（`{constraints.get('profile_id')}`，核对日期 `{constraints.get('profile_verified_date')}`，板数 `{constraints.get('board_qty')}`）",
         f"- **目录快照**：`{plan.get('catalog', {}).get('snapshot_date')}`（共 {plan.get('catalog', {}).get('total_items')} 颗基础/优选电阻）",
-        f"- **换料费估算**：{summary.get('before_feeder_fee')} → **{summary.get('after_feeder_fee')} {currency}**（预计节省 **{summary.get('estimated_feeder_fee_saved')} {currency}**）",
+        f"- **换料费估算**：{summary.get('before_feeder_fee')} → **{summary.get('after_feeder_fee')} {currency}**（预计节省 **{summary.get('estimated_feeder_fee_saved')} {currency}**；{summary.get('savings_formula') or '仅计按单换料费，不含阻容本体单价差'}）",
         f"- **用户锁定**：位号 `{', '.join(constraints.get('locked_designators') or []) or '无'}` / 料号 `{', '.join(constraints.get('locked_lcscs') or []) or '无'}`",
         f"- **目标料号 EDA 实机核验**：{'已核验' if summary.get('targets_live_verified') else '未联网核验（可执行 `apply` 或加 `--verify-targets` 核验）'}",
         "",
@@ -1063,6 +1151,8 @@ def render_plan_markdown(plan: dict[str, Any]) -> str:
             lines.append(f"| `{row['designator']}` | `{row.get('lcsc') or '-'}` | `{row['status']}` | {ev} |")
         lines.append("")
 
+    if summary.get("alternative_profile_hint"):
+        lines.append(f"- **工艺档位对比提示**：{summary['alternative_profile_hint']['message']}")
     if summary.get("unit_price_delta_note"):
         lines.append(f"- **本体价差提示**：{summary['unit_price_delta_note']}")
     for warn in plan.get("warnings") or ():

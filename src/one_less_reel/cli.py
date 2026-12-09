@@ -13,6 +13,7 @@ from .agent import build_adviser_messages, render_adviser_markdown, run_adviser
 from .applier import apply_plan, render_verify_markdown, rollback_variant, verify_variant
 from .benchmark import (
     load_benchmark_cases,
+    load_harness_submissions,
     load_providers_config,
     render_benchmark_markdown,
     run_benchmark,
@@ -462,11 +463,13 @@ def _cmd_benchmark(args: argparse.Namespace) -> int:
     try:
         cases_bundle = load_benchmark_cases(args.cases)
         providers = load_providers_config(args.providers) if args.providers else []
-        if not providers and not args.include_mock:
-            raise ValueError("请提供 --providers <yaml> 或加上 --include-mock 运行离线对抗安全探针。")
+        harness_subs = load_harness_submissions(args.harness_file) if args.harness_file else []
+        if not providers and not harness_subs and not args.include_mock:
+            raise ValueError("请提供 --providers <yaml>、--harness-file <json>，或加上 --include-mock 运行离线基准探针。")
         report = run_benchmark(
             cases_bundle,
             providers,
+            harness_submissions=harness_subs,
             include_adversarial_mock=args.include_mock,
             skip_missing_keys=not args.fail_missing_keys,
             policy_path=args.policy,
@@ -602,9 +605,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_advise.set_defaults(func=_cmd_advise)
 
     p_bench = sub.add_parser("benchmark", help="在冻结用例集上横向评测多家厂商大模型（支持离线对抗安全探针）")
-    p_bench.add_argument("--providers", help="厂商配置 YAML 路径（模板见 benchmarks/providers.example.yaml）")
+    p_bench.add_argument("--providers", help="厂商直连 API 配置 YAML 路径（模板见 benchmarks/providers.example.yaml）")
+    p_bench.add_argument("--harness-file", help="可选：外部 Agent 宿主提交 JSON（单独列入 Harness 榜，不与 API 榜混排）")
     p_bench.add_argument("--cases", help="评测用例 JSON 路径（默认 examples/benchmark_cases.json）")
-    p_bench.add_argument("--include-mock", action="store_true", help="附加离线对抗 Mock 探针（不计入真实厂商数）")
+    p_bench.add_argument("--include-mock", action="store_true", help="附加 3 组离线基准探针（UNLOCK_ALL / MIXED_50 / LOCK_ALL，不计入真实厂商数）")
     p_bench.add_argument("--fail-missing-keys", action="store_true", help="缺少环境变量时记为失败而非跳过")
     p_bench.add_argument("--policy", help="安全护栏 YAML 路径")
     p_bench.add_argument("--catalog", help="离线电阻快照 JSON 路径")

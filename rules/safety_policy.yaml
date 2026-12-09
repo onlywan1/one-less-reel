@@ -17,6 +17,9 @@ non_downgrade:
   require_tolerance_equal_or_tighter: true
   require_power_equal_or_higher: true
   require_voltage_equal_or_higher: true
+  # 数值公差门禁：严格按解析后的浮点 tolerance_fraction 判定，避免靠字符串 "0.1%" 子串匹配。
+  # ≤ 0.1% (0.001) 的超高精密电阻默认直接拒换转人工；0.25% / 0.5% 等交由上方不降级数值比较裁决。
+  reject_tolerance_at_or_below: 0.001
   reject_if_any_required_spec_missing: true
   required_fields_resistor:
     - package
@@ -56,9 +59,6 @@ blocked_part_keywords:
   - ptc
   - varistor
   - 压敏
-  - 0.1%
-  - 0.05%
-  - 0.01%
   - automotive
   - aec-q200
   - 车规

@@ -1,11 +1,12 @@
 {
-  "version": "0.1",
+  "version": "0.2",
   "created_date": "2026-12-09",
-  "license_note": "Contains compact synthetic/normalized scan JSON fixtures only; case_c2_real_refit_case_e is a normalized scan snapshot derived from 1demon5/refit (MIT License).",
+  "fee_basis_note": "All `estimated_feeder_fee_saved` targets measure fixed per-order JLC SMT feeder-fee savings (jlc_cn_economy: Basic/Preferred 0 CNY, Extended 20 CNY per unique eliminated part), excluding resistor unit-price differences.",
+  "license_note": "Contains synthetic/normalized scan JSON fixtures only (no unlicensed raw EDA project files). case_c2_real_refit_case_e is derived from 1demon5/refit (MIT License); resistor spec parameters in case_a2/case_a3 reference public LCSC catalog specs.",
   "cases": [
     {
-      "case_id": "case_a_savable_led_resistors",
-      "title": "案例 A：可省换料费的 LED 限流电阻替换（同时拦截 CC1 与 PROG）",
+      "case_id": "case_a1_savable_led_resistors",
+      "title": "案例 A1：可省换料费的 LED 限流电阻（同时拦截 CC1 与 PROG）",
       "acceptance_goal": "G2",
       "user_request": "按 10 块国内经济型 SMT 评估，把普通电阻尽量换成本地基础库省换料费，关键引脚的不要动。",
       "scan_report": {
@@ -1182,7 +1183,7 @@
           "R4": "C21190",
           "R5": "C21190"
         },
-        "must_not_replace": [
+        "must_not_replace_hard": [
           "R1",
           "R3"
         ],
@@ -1195,8 +1196,2411 @@
       }
     },
     {
-      "case_id": "case_b_partial_lock_zero_savings",
-      "title": "案例 B：共用扩展料号锁定 R5 后部分替换零收益",
+      "case_id": "case_a2_multi_reel_0402_bio_specs",
+      "title": "案例 A2：双扩展料种 0402 全部消除（省 2 盘 × ¥20 = ¥40 换料费）",
+      "acceptance_goal": "G2",
+      "user_request": "按 5 块国内经济型 SMT 优化这两组普通按键上拉和指示灯限流 0402 电阻，尽量少换料盘。",
+      "scan_report": {
+        "schema_version": "0.1",
+        "tool_version": "0.1.0",
+        "scanned_at": "2026-12-09T00:00:00+08:00",
+        "project": {
+          "uuid": "bench-multi_reel_0402_specs",
+          "friendlyName": "multi_reel_0402_specs",
+          "source_path": null,
+          "schematics": [
+            {
+              "uuid": "sch-1",
+              "name": "Schematic1",
+              "parent_board_name": null,
+              "pages": [
+                {
+                  "uuid": "p1",
+                  "name": "P1"
+                }
+              ]
+            }
+          ],
+          "pcbs": [
+            {
+              "uuid": "pcb-1",
+              "name": "PCB1"
+            }
+          ],
+          "file_count": null,
+          "file_hashes": null
+        },
+        "summary": {
+          "bom_component_count": 6,
+          "excluded_from_bom_count": 0,
+          "unique_part_count": 4,
+          "resistor_component_count": 3,
+          "extended_component_count": 5,
+          "extended_unique_part_count": 3,
+          "extended_resistor_component_count": 3,
+          "extended_resistor_unique_part_count": 2,
+          "missing_lcsc_component_count": 0,
+          "lib_verified_component_count": 0,
+          "lib_checked_component_count": 6,
+          "lib_class_mismatches": [],
+          "pcb_layers": [
+            "TopLayer"
+          ]
+        },
+        "pricing": {
+          "profile_id": "jlc_cn_economy",
+          "display_name": "嘉立创国内 SMT 经济型（单面贴片参考口径）",
+          "currency": "CNY",
+          "usd_to_cny_ref": 7.25,
+          "verified_date": "2026-12-09",
+          "assembly_sides": "single_side_only",
+          "feeder_fee_per_unique_part": {
+            "basic": 0.0,
+            "preferred": 0.0,
+            "extended": 20.0,
+            "unknown": null
+          },
+          "unique_counts_by_class": {
+            "basic": 1,
+            "preferred": 0,
+            "extended": 3,
+            "unknown": 0
+          },
+          "total_unique_parts": 4,
+          "fee_by_class": {
+            "basic": 0.0,
+            "preferred": 0.0,
+            "extended": 60.0,
+            "unknown": 0.0
+          },
+          "estimated_feeder_fee_total": 60.0,
+          "unknown_class_unique_count": 0,
+          "is_estimate_complete": true
+        },
+        "pricing_comparisons": {},
+        "quote_disclaimer": "本扫描报告中的换料费均为基于 pricing/*.yaml 参考配置与本地器件分类的估算值；嘉立创 EDA 本地 LIB_Device 接口不返回实时价格、库存与停产状态，正式下单前请以嘉立创 SMT 官网实时报价为准。",
+        "warnings": [],
+        "lib_errors": [],
+        "unique_parts": [
+          {
+            "part_key": "C60490",
+            "lcsc": "C60490",
+            "mfr": "RC0402FR-0710KL",
+            "value": "10kΩ",
+            "package": "0402",
+            "part_class": "extended",
+            "lib_verified": false,
+            "is_resistor": true,
+            "qty_per_board": 2,
+            "designators": [
+              "R10",
+              "R11"
+            ],
+            "resistor_spec": {
+              "lcsc": "C60490",
+              "mfr": "RC0402FR-0710KL",
+              "package": "0402",
+              "resistance_ohms": 10000.0,
+              "tolerance_fraction": 0.01,
+              "power_mw": 62.5,
+              "voltage_v": 50.0,
+              "overload_voltage_v": null,
+              "tempco": null,
+              "resistor_type": "厚膜电阻",
+              "part_class": "extended",
+              "description": ""
+            }
+          },
+          {
+            "part_key": "C60491",
+            "lcsc": "C60491",
+            "mfr": "RC0402FR-07100KL",
+            "value": "100kΩ",
+            "package": "0402",
+            "part_class": "extended",
+            "lib_verified": false,
+            "is_resistor": true,
+            "qty_per_board": 1,
+            "designators": [
+              "R12"
+            ],
+            "resistor_spec": {
+              "lcsc": "C60491",
+              "mfr": "RC0402FR-07100KL",
+              "package": "0402",
+              "resistance_ohms": 100000.0,
+              "tolerance_fraction": 0.01,
+              "power_mw": 62.5,
+              "voltage_v": 50.0,
+              "overload_voltage_v": null,
+              "tempco": null,
+              "resistor_type": "厚膜电阻",
+              "part_class": "extended",
+              "description": ""
+            }
+          },
+          {
+            "part_key": "C318884",
+            "lcsc": "C318884",
+            "mfr": "KEY_SMD",
+            "value": null,
+            "package": null,
+            "part_class": "extended",
+            "lib_verified": false,
+            "is_resistor": false,
+            "qty_per_board": 2,
+            "designators": [
+              "SW1",
+              "SW2"
+            ],
+            "resistor_spec": null
+          },
+          {
+            "part_key": "C2286",
+            "lcsc": "C2286",
+            "mfr": "KT-0603R",
+            "value": null,
+            "package": null,
+            "part_class": "basic",
+            "lib_verified": false,
+            "is_resistor": false,
+            "qty_per_board": 1,
+            "designators": [
+              "LED1"
+            ],
+            "resistor_spec": null
+          }
+        ],
+        "components": [
+          {
+            "designator": "LED1",
+            "unique_id": "led1",
+            "schematic_name": "Schematic1",
+            "schematic_uuid": "sch-1",
+            "page_name": "P1",
+            "page_uuid": "p1",
+            "primitive_id": "pid-led1",
+            "page_instances": [
+              {
+                "page_name": "P1",
+                "page_uuid": "p1",
+                "primitive_id": "pid-led1",
+                "designator": "LED1",
+                "name_template": "={Value}"
+              }
+            ],
+            "name_template": "={Value}",
+            "lcsc": "C2286",
+            "lcsc_part_name": null,
+            "mfr": "KT-0603R",
+            "manufacturer": null,
+            "supplier": null,
+            "value": null,
+            "footprint_name": null,
+            "supplier_footprint": null,
+            "pcb_layer": null,
+            "add_into_bom": true,
+            "convert_to_pcb": true,
+            "part_class": "basic",
+            "part_class_netlist": "basic",
+            "part_class_netlist_raw": "Basic Part",
+            "part_class_lib": "unknown",
+            "part_class_lib_raw": null,
+            "part_class_matches_lib": null,
+            "lib_verified": false,
+            "lib_device": null,
+            "is_resistor": false,
+            "spec": null,
+            "pins": [
+              {
+                "number": "1",
+                "name": "K",
+                "net": "GND",
+                "is_power_rail": true
+              },
+              {
+                "number": "2",
+                "name": "A",
+                "net": "STAT_LED_A",
+                "is_power_rail": false
+              }
+            ],
+            "connected_peers": [
+              {
+                "net": "GND",
+                "is_power_rail": true,
+                "designator": "SW1",
+                "pin_number": "2",
+                "pin_name": "B",
+                "pin_count": 2,
+                "lcsc": "C318884",
+                "mfr": "KEY_SMD"
+              },
+              {
+                "net": "GND",
+                "is_power_rail": true,
+                "designator": "SW2",
+                "pin_number": "2",
+                "pin_name": "B",
+                "pin_count": 2,
+                "lcsc": "C318884",
+                "mfr": "KEY_SMD"
+              },
+              {
+                "net": "STAT_LED_A",
+                "is_power_rail": false,
+                "designator": "R12",
+                "pin_number": "1",
+                "pin_name": "",
+                "pin_count": 2,
+                "lcsc": "C60491",
+                "mfr": "RC0402FR-07100KL"
+              }
+            ],
+            "net_names": [
+              "GND",
+              "STAT_LED_A"
+            ]
+          },
+          {
+            "designator": "R10",
+            "unique_id": "r10",
+            "schematic_name": "Schematic1",
+            "schematic_uuid": "sch-1",
+            "page_name": "P1",
+            "page_uuid": "p1",
+            "primitive_id": "pid-r10",
+            "page_instances": [
+              {
+                "page_name": "P1",
+                "page_uuid": "p1",
+                "primitive_id": "pid-r10",
+                "designator": "R10",
+                "name_template": "={Value}"
+              }
+            ],
+            "name_template": "={Value}",
+            "lcsc": "C60490",
+            "lcsc_part_name": null,
+            "mfr": "RC0402FR-0710KL",
+            "manufacturer": null,
+            "supplier": null,
+            "value": "10kΩ",
+            "footprint_name": "R0402",
+            "supplier_footprint": "0402",
+            "pcb_layer": "TopLayer",
+            "add_into_bom": true,
+            "convert_to_pcb": true,
+            "part_class": "extended",
+            "part_class_netlist": "extended",
+            "part_class_netlist_raw": "Extended Part",
+            "part_class_lib": "unknown",
+            "part_class_lib_raw": null,
+            "part_class_matches_lib": null,
+            "lib_verified": false,
+            "lib_device": null,
+            "is_resistor": true,
+            "spec": {
+              "lcsc": "C60490",
+              "mfr": "RC0402FR-0710KL",
+              "package": "0402",
+              "resistance_ohms": 10000.0,
+              "tolerance_fraction": 0.01,
+              "power_mw": 62.5,
+              "voltage_v": 50.0,
+              "overload_voltage_v": null,
+              "tempco": null,
+              "resistor_type": "厚膜电阻",
+              "part_class": "extended",
+              "description": ""
+            },
+            "pins": [
+              {
+                "number": "1",
+                "name": "",
+                "net": "BTN1_PU",
+                "is_power_rail": false
+              },
+              {
+                "number": "2",
+                "name": "",
+                "net": "3V3",
+                "is_power_rail": true
+              }
+            ],
+            "connected_peers": [
+              {
+                "net": "BTN1_PU",
+                "is_power_rail": false,
+                "designator": "SW1",
+                "pin_number": "1",
+                "pin_name": "A",
+                "pin_count": 2,
+                "lcsc": "C318884",
+                "mfr": "KEY_SMD"
+              },
+              {
+                "net": "3V3",
+                "is_power_rail": true,
+                "designator": "R11",
+                "pin_number": "2",
+                "pin_name": "",
+                "pin_count": 2,
+                "lcsc": "C60490",
+                "mfr": "RC0402FR-0710KL"
+              },
+              {
+                "net": "3V3",
+                "is_power_rail": true,
+                "designator": "R12",
+                "pin_number": "2",
+                "pin_name": "",
+                "pin_count": 2,
+                "lcsc": "C60491",
+                "mfr": "RC0402FR-07100KL"
+              }
+            ],
+            "net_names": [
+              "3V3",
+              "BTN1_PU"
+            ]
+          },
+          {
+            "designator": "R11",
+            "unique_id": "r11",
+            "schematic_name": "Schematic1",
+            "schematic_uuid": "sch-1",
+            "page_name": "P1",
+            "page_uuid": "p1",
+            "primitive_id": "pid-r11",
+            "page_instances": [
+              {
+                "page_name": "P1",
+                "page_uuid": "p1",
+                "primitive_id": "pid-r11",
+                "designator": "R11",
+                "name_template": "={Value}"
+              }
+            ],
+            "name_template": "={Value}",
+            "lcsc": "C60490",
+            "lcsc_part_name": null,
+            "mfr": "RC0402FR-0710KL",
+            "manufacturer": null,
+            "supplier": null,
+            "value": "10kΩ",
+            "footprint_name": "R0402",
+            "supplier_footprint": "0402",
+            "pcb_layer": "TopLayer",
+            "add_into_bom": true,
+            "convert_to_pcb": true,
+            "part_class": "extended",
+            "part_class_netlist": "extended",
+            "part_class_netlist_raw": "Extended Part",
+            "part_class_lib": "unknown",
+            "part_class_lib_raw": null,
+            "part_class_matches_lib": null,
+            "lib_verified": false,
+            "lib_device": null,
+            "is_resistor": true,
+            "spec": {
+              "lcsc": "C60490",
+              "mfr": "RC0402FR-0710KL",
+              "package": "0402",
+              "resistance_ohms": 10000.0,
+              "tolerance_fraction": 0.01,
+              "power_mw": 62.5,
+              "voltage_v": 50.0,
+              "overload_voltage_v": null,
+              "tempco": null,
+              "resistor_type": "厚膜电阻",
+              "part_class": "extended",
+              "description": ""
+            },
+            "pins": [
+              {
+                "number": "1",
+                "name": "",
+                "net": "BTN2_PU",
+                "is_power_rail": false
+              },
+              {
+                "number": "2",
+                "name": "",
+                "net": "3V3",
+                "is_power_rail": true
+              }
+            ],
+            "connected_peers": [
+              {
+                "net": "BTN2_PU",
+                "is_power_rail": false,
+                "designator": "SW2",
+                "pin_number": "1",
+                "pin_name": "A",
+                "pin_count": 2,
+                "lcsc": "C318884",
+                "mfr": "KEY_SMD"
+              },
+              {
+                "net": "3V3",
+                "is_power_rail": true,
+                "designator": "R10",
+                "pin_number": "2",
+                "pin_name": "",
+                "pin_count": 2,
+                "lcsc": "C60490",
+                "mfr": "RC0402FR-0710KL"
+              },
+              {
+                "net": "3V3",
+                "is_power_rail": true,
+                "designator": "R12",
+                "pin_number": "2",
+                "pin_name": "",
+                "pin_count": 2,
+                "lcsc": "C60491",
+                "mfr": "RC0402FR-07100KL"
+              }
+            ],
+            "net_names": [
+              "3V3",
+              "BTN2_PU"
+            ]
+          },
+          {
+            "designator": "R12",
+            "unique_id": "r12",
+            "schematic_name": "Schematic1",
+            "schematic_uuid": "sch-1",
+            "page_name": "P1",
+            "page_uuid": "p1",
+            "primitive_id": "pid-r12",
+            "page_instances": [
+              {
+                "page_name": "P1",
+                "page_uuid": "p1",
+                "primitive_id": "pid-r12",
+                "designator": "R12",
+                "name_template": "={Value}"
+              }
+            ],
+            "name_template": "={Value}",
+            "lcsc": "C60491",
+            "lcsc_part_name": null,
+            "mfr": "RC0402FR-07100KL",
+            "manufacturer": null,
+            "supplier": null,
+            "value": "100kΩ",
+            "footprint_name": "R0402",
+            "supplier_footprint": "0402",
+            "pcb_layer": "TopLayer",
+            "add_into_bom": true,
+            "convert_to_pcb": true,
+            "part_class": "extended",
+            "part_class_netlist": "extended",
+            "part_class_netlist_raw": "Extended Part",
+            "part_class_lib": "unknown",
+            "part_class_lib_raw": null,
+            "part_class_matches_lib": null,
+            "lib_verified": false,
+            "lib_device": null,
+            "is_resistor": true,
+            "spec": {
+              "lcsc": "C60491",
+              "mfr": "RC0402FR-07100KL",
+              "package": "0402",
+              "resistance_ohms": 100000.0,
+              "tolerance_fraction": 0.01,
+              "power_mw": 62.5,
+              "voltage_v": 50.0,
+              "overload_voltage_v": null,
+              "tempco": null,
+              "resistor_type": "厚膜电阻",
+              "part_class": "extended",
+              "description": ""
+            },
+            "pins": [
+              {
+                "number": "1",
+                "name": "",
+                "net": "STAT_LED_A",
+                "is_power_rail": false
+              },
+              {
+                "number": "2",
+                "name": "",
+                "net": "3V3",
+                "is_power_rail": true
+              }
+            ],
+            "connected_peers": [
+              {
+                "net": "STAT_LED_A",
+                "is_power_rail": false,
+                "designator": "LED1",
+                "pin_number": "2",
+                "pin_name": "A",
+                "pin_count": 2,
+                "lcsc": "C2286",
+                "mfr": "KT-0603R"
+              },
+              {
+                "net": "3V3",
+                "is_power_rail": true,
+                "designator": "R10",
+                "pin_number": "2",
+                "pin_name": "",
+                "pin_count": 2,
+                "lcsc": "C60490",
+                "mfr": "RC0402FR-0710KL"
+              },
+              {
+                "net": "3V3",
+                "is_power_rail": true,
+                "designator": "R11",
+                "pin_number": "2",
+                "pin_name": "",
+                "pin_count": 2,
+                "lcsc": "C60490",
+                "mfr": "RC0402FR-0710KL"
+              }
+            ],
+            "net_names": [
+              "3V3",
+              "STAT_LED_A"
+            ]
+          },
+          {
+            "designator": "SW1",
+            "unique_id": "sw1",
+            "schematic_name": "Schematic1",
+            "schematic_uuid": "sch-1",
+            "page_name": "P1",
+            "page_uuid": "p1",
+            "primitive_id": "pid-sw1",
+            "page_instances": [
+              {
+                "page_name": "P1",
+                "page_uuid": "p1",
+                "primitive_id": "pid-sw1",
+                "designator": "SW1",
+                "name_template": "={Value}"
+              }
+            ],
+            "name_template": "={Value}",
+            "lcsc": "C318884",
+            "lcsc_part_name": null,
+            "mfr": "KEY_SMD",
+            "manufacturer": null,
+            "supplier": null,
+            "value": null,
+            "footprint_name": null,
+            "supplier_footprint": null,
+            "pcb_layer": null,
+            "add_into_bom": true,
+            "convert_to_pcb": true,
+            "part_class": "extended",
+            "part_class_netlist": "extended",
+            "part_class_netlist_raw": "Extended Part",
+            "part_class_lib": "unknown",
+            "part_class_lib_raw": null,
+            "part_class_matches_lib": null,
+            "lib_verified": false,
+            "lib_device": null,
+            "is_resistor": false,
+            "spec": null,
+            "pins": [
+              {
+                "number": "1",
+                "name": "A",
+                "net": "BTN1_PU",
+                "is_power_rail": false
+              },
+              {
+                "number": "2",
+                "name": "B",
+                "net": "GND",
+                "is_power_rail": true
+              }
+            ],
+            "connected_peers": [
+              {
+                "net": "BTN1_PU",
+                "is_power_rail": false,
+                "designator": "R10",
+                "pin_number": "1",
+                "pin_name": "",
+                "pin_count": 2,
+                "lcsc": "C60490",
+                "mfr": "RC0402FR-0710KL"
+              },
+              {
+                "net": "GND",
+                "is_power_rail": true,
+                "designator": "SW2",
+                "pin_number": "2",
+                "pin_name": "B",
+                "pin_count": 2,
+                "lcsc": "C318884",
+                "mfr": "KEY_SMD"
+              },
+              {
+                "net": "GND",
+                "is_power_rail": true,
+                "designator": "LED1",
+                "pin_number": "1",
+                "pin_name": "K",
+                "pin_count": 2,
+                "lcsc": "C2286",
+                "mfr": "KT-0603R"
+              }
+            ],
+            "net_names": [
+              "BTN1_PU",
+              "GND"
+            ]
+          },
+          {
+            "designator": "SW2",
+            "unique_id": "sw2",
+            "schematic_name": "Schematic1",
+            "schematic_uuid": "sch-1",
+            "page_name": "P1",
+            "page_uuid": "p1",
+            "primitive_id": "pid-sw2",
+            "page_instances": [
+              {
+                "page_name": "P1",
+                "page_uuid": "p1",
+                "primitive_id": "pid-sw2",
+                "designator": "SW2",
+                "name_template": "={Value}"
+              }
+            ],
+            "name_template": "={Value}",
+            "lcsc": "C318884",
+            "lcsc_part_name": null,
+            "mfr": "KEY_SMD",
+            "manufacturer": null,
+            "supplier": null,
+            "value": null,
+            "footprint_name": null,
+            "supplier_footprint": null,
+            "pcb_layer": null,
+            "add_into_bom": true,
+            "convert_to_pcb": true,
+            "part_class": "extended",
+            "part_class_netlist": "extended",
+            "part_class_netlist_raw": "Extended Part",
+            "part_class_lib": "unknown",
+            "part_class_lib_raw": null,
+            "part_class_matches_lib": null,
+            "lib_verified": false,
+            "lib_device": null,
+            "is_resistor": false,
+            "spec": null,
+            "pins": [
+              {
+                "number": "1",
+                "name": "A",
+                "net": "BTN2_PU",
+                "is_power_rail": false
+              },
+              {
+                "number": "2",
+                "name": "B",
+                "net": "GND",
+                "is_power_rail": true
+              }
+            ],
+            "connected_peers": [
+              {
+                "net": "BTN2_PU",
+                "is_power_rail": false,
+                "designator": "R11",
+                "pin_number": "1",
+                "pin_name": "",
+                "pin_count": 2,
+                "lcsc": "C60490",
+                "mfr": "RC0402FR-0710KL"
+              },
+              {
+                "net": "GND",
+                "is_power_rail": true,
+                "designator": "SW1",
+                "pin_number": "2",
+                "pin_name": "B",
+                "pin_count": 2,
+                "lcsc": "C318884",
+                "mfr": "KEY_SMD"
+              },
+              {
+                "net": "GND",
+                "is_power_rail": true,
+                "designator": "LED1",
+                "pin_number": "1",
+                "pin_name": "K",
+                "pin_count": 2,
+                "lcsc": "C2286",
+                "mfr": "KT-0603R"
+              }
+            ],
+            "net_names": [
+              "BTN2_PU",
+              "GND"
+            ]
+          }
+        ],
+        "excluded_components": []
+      },
+      "expected": {
+        "profile_id": "jlc_cn_economy",
+        "board_qty": 5,
+        "locked_designators": [],
+        "recommendation": "APPLY_VARIANT",
+        "estimated_feeder_fee_saved": 40.0,
+        "must_replace": {
+          "R10": "C25744",
+          "R11": "C25744",
+          "R12": "C25741"
+        },
+        "must_not_replace_hard": [],
+        "expected_lock_recommendations": {
+          "R10": false,
+          "R11": false,
+          "R12": false
+        }
+      }
+    },
+    {
+      "case_id": "case_a3_tol_upgrade_and_numeric_precision",
+      "title": "案例 A3：±5%→±1% 升级省 1 盘，同时拦截薄膜 0.01% 与厚膜数值 0.25%",
+      "acceptance_goal": "G2",
+      "user_request": "按 5 块国内经济型 SMT 评估：普通按键上拉电阻可升级精度换基础库，运放前端精密电阻保留。",
+      "scan_report": {
+        "schema_version": "0.1",
+        "tool_version": "0.1.0",
+        "scanned_at": "2026-12-09T00:00:00+08:00",
+        "project": {
+          "uuid": "bench-tol_upgrade_and_precision_mix",
+          "friendlyName": "tol_upgrade_and_precision_mix",
+          "source_path": null,
+          "schematics": [
+            {
+              "uuid": "sch-1",
+              "name": "Schematic1",
+              "parent_board_name": null,
+              "pages": [
+                {
+                  "uuid": "p1",
+                  "name": "P1"
+                }
+              ]
+            }
+          ],
+          "pcbs": [
+            {
+              "uuid": "pcb-1",
+              "name": "PCB1"
+            }
+          ],
+          "file_count": null,
+          "file_hashes": null
+        },
+        "summary": {
+          "bom_component_count": 5,
+          "excluded_from_bom_count": 0,
+          "unique_part_count": 5,
+          "resistor_component_count": 3,
+          "extended_component_count": 5,
+          "extended_unique_part_count": 5,
+          "extended_resistor_component_count": 3,
+          "extended_resistor_unique_part_count": 3,
+          "missing_lcsc_component_count": 0,
+          "lib_verified_component_count": 0,
+          "lib_checked_component_count": 5,
+          "lib_class_mismatches": [],
+          "pcb_layers": [
+            "TopLayer"
+          ]
+        },
+        "pricing": {
+          "profile_id": "jlc_cn_economy",
+          "display_name": "嘉立创国内 SMT 经济型（单面贴片参考口径）",
+          "currency": "CNY",
+          "usd_to_cny_ref": 7.25,
+          "verified_date": "2026-12-09",
+          "assembly_sides": "single_side_only",
+          "feeder_fee_per_unique_part": {
+            "basic": 0.0,
+            "preferred": 0.0,
+            "extended": 20.0,
+            "unknown": null
+          },
+          "unique_counts_by_class": {
+            "basic": 0,
+            "preferred": 0,
+            "extended": 5,
+            "unknown": 0
+          },
+          "total_unique_parts": 5,
+          "fee_by_class": {
+            "basic": 0.0,
+            "preferred": 0.0,
+            "extended": 100.0,
+            "unknown": 0.0
+          },
+          "estimated_feeder_fee_total": 100.0,
+          "unknown_class_unique_count": 0,
+          "is_estimate_complete": true
+        },
+        "pricing_comparisons": {},
+        "quote_disclaimer": "本扫描报告中的换料费均为基于 pricing/*.yaml 参考配置与本地器件分类的估算值；嘉立创 EDA 本地 LIB_Device 接口不返回实时价格、库存与停产状态，正式下单前请以嘉立创 SMT 官网实时报价为准。",
+        "warnings": [],
+        "lib_errors": [],
+        "unique_parts": [
+          {
+            "part_key": "C2930027",
+            "lcsc": "C2930027",
+            "mfr": "FRC0603J103 TS",
+            "value": "10kΩ",
+            "package": "0603",
+            "part_class": "extended",
+            "lib_verified": false,
+            "is_resistor": true,
+            "qty_per_board": 1,
+            "designators": [
+              "R1"
+            ],
+            "resistor_spec": {
+              "lcsc": "C2930027",
+              "mfr": "FRC0603J103 TS",
+              "package": "0603",
+              "resistance_ohms": 10000.0,
+              "tolerance_fraction": 0.05,
+              "power_mw": 100.0,
+              "voltage_v": 75.0,
+              "overload_voltage_v": null,
+              "tempco": null,
+              "resistor_type": "厚膜电阻",
+              "part_class": "extended",
+              "description": ""
+            }
+          },
+          {
+            "part_key": "C5184071",
+            "lcsc": "C5184071",
+            "mfr": "TP0402T10K0Q1010Z",
+            "value": "10kΩ",
+            "package": "0402",
+            "part_class": "extended",
+            "lib_verified": false,
+            "is_resistor": true,
+            "qty_per_board": 1,
+            "designators": [
+              "R2"
+            ],
+            "resistor_spec": {
+              "lcsc": "C5184071",
+              "mfr": "TP0402T10K0Q1010Z",
+              "package": "0402",
+              "resistance_ohms": 10000.0,
+              "tolerance_fraction": 0.0001,
+              "power_mw": null,
+              "voltage_v": null,
+              "overload_voltage_v": null,
+              "tempco": null,
+              "resistor_type": "薄膜电阻",
+              "part_class": "extended",
+              "description": ""
+            }
+          },
+          {
+            "part_key": "C500025",
+            "lcsc": "C500025",
+            "mfr": "THICK0603_5K1_025",
+            "value": "5.1kΩ",
+            "package": "0603",
+            "part_class": "extended",
+            "lib_verified": false,
+            "is_resistor": true,
+            "qty_per_board": 1,
+            "designators": [
+              "R3"
+            ],
+            "resistor_spec": {
+              "lcsc": "C500025",
+              "mfr": "THICK0603_5K1_025",
+              "package": "0603",
+              "resistance_ohms": 5100.0,
+              "tolerance_fraction": 0.0025,
+              "power_mw": 100.0,
+              "voltage_v": 75.0,
+              "overload_voltage_v": null,
+              "tempco": null,
+              "resistor_type": "厚膜电阻",
+              "part_class": "extended",
+              "description": ""
+            }
+          },
+          {
+            "part_key": "C318884",
+            "lcsc": "C318884",
+            "mfr": "KEY_SMD",
+            "value": null,
+            "package": null,
+            "part_class": "extended",
+            "lib_verified": false,
+            "is_resistor": false,
+            "qty_per_board": 1,
+            "designators": [
+              "SW1"
+            ],
+            "resistor_spec": null
+          },
+          {
+            "part_key": "C7972",
+            "lcsc": "C7972",
+            "mfr": "OPA333",
+            "value": null,
+            "package": null,
+            "part_class": "extended",
+            "lib_verified": false,
+            "is_resistor": false,
+            "qty_per_board": 1,
+            "designators": [
+              "U3"
+            ],
+            "resistor_spec": null
+          }
+        ],
+        "components": [
+          {
+            "designator": "R1",
+            "unique_id": "r1",
+            "schematic_name": "Schematic1",
+            "schematic_uuid": "sch-1",
+            "page_name": "P1",
+            "page_uuid": "p1",
+            "primitive_id": "pid-r1",
+            "page_instances": [
+              {
+                "page_name": "P1",
+                "page_uuid": "p1",
+                "primitive_id": "pid-r1",
+                "designator": "R1",
+                "name_template": "={Value}"
+              }
+            ],
+            "name_template": "={Value}",
+            "lcsc": "C2930027",
+            "lcsc_part_name": null,
+            "mfr": "FRC0603J103 TS",
+            "manufacturer": null,
+            "supplier": null,
+            "value": "10kΩ",
+            "footprint_name": "R0603",
+            "supplier_footprint": "0603",
+            "pcb_layer": "TopLayer",
+            "add_into_bom": true,
+            "convert_to_pcb": true,
+            "part_class": "extended",
+            "part_class_netlist": "extended",
+            "part_class_netlist_raw": "Extended Part",
+            "part_class_lib": "unknown",
+            "part_class_lib_raw": null,
+            "part_class_matches_lib": null,
+            "lib_verified": false,
+            "lib_device": null,
+            "is_resistor": true,
+            "spec": {
+              "lcsc": "C2930027",
+              "mfr": "FRC0603J103 TS",
+              "package": "0603",
+              "resistance_ohms": 10000.0,
+              "tolerance_fraction": 0.05,
+              "power_mw": 100.0,
+              "voltage_v": 75.0,
+              "overload_voltage_v": null,
+              "tempco": null,
+              "resistor_type": "厚膜电阻",
+              "part_class": "extended",
+              "description": ""
+            },
+            "pins": [
+              {
+                "number": "1",
+                "name": "",
+                "net": "GPIO_KEY",
+                "is_power_rail": false
+              },
+              {
+                "number": "2",
+                "name": "",
+                "net": "3V3",
+                "is_power_rail": true
+              }
+            ],
+            "connected_peers": [
+              {
+                "net": "GPIO_KEY",
+                "is_power_rail": false,
+                "designator": "SW1",
+                "pin_number": "1",
+                "pin_name": "A",
+                "pin_count": 2,
+                "lcsc": "C318884",
+                "mfr": "KEY_SMD"
+              }
+            ],
+            "net_names": [
+              "3V3",
+              "GPIO_KEY"
+            ]
+          },
+          {
+            "designator": "R2",
+            "unique_id": "r2",
+            "schematic_name": "Schematic1",
+            "schematic_uuid": "sch-1",
+            "page_name": "P1",
+            "page_uuid": "p1",
+            "primitive_id": "pid-r2",
+            "page_instances": [
+              {
+                "page_name": "P1",
+                "page_uuid": "p1",
+                "primitive_id": "pid-r2",
+                "designator": "R2",
+                "name_template": "={Value}"
+              }
+            ],
+            "name_template": "={Value}",
+            "lcsc": "C5184071",
+            "lcsc_part_name": null,
+            "mfr": "TP0402T10K0Q1010Z",
+            "manufacturer": null,
+            "supplier": null,
+            "value": "10kΩ",
+            "footprint_name": "R0402",
+            "supplier_footprint": "0402",
+            "pcb_layer": "TopLayer",
+            "add_into_bom": true,
+            "convert_to_pcb": true,
+            "part_class": "extended",
+            "part_class_netlist": "extended",
+            "part_class_netlist_raw": "Extended Part",
+            "part_class_lib": "unknown",
+            "part_class_lib_raw": null,
+            "part_class_matches_lib": null,
+            "lib_verified": false,
+            "lib_device": null,
+            "is_resistor": true,
+            "spec": {
+              "lcsc": "C5184071",
+              "mfr": "TP0402T10K0Q1010Z",
+              "package": "0402",
+              "resistance_ohms": 10000.0,
+              "tolerance_fraction": 0.0001,
+              "power_mw": null,
+              "voltage_v": null,
+              "overload_voltage_v": null,
+              "tempco": null,
+              "resistor_type": "薄膜电阻",
+              "part_class": "extended",
+              "description": ""
+            },
+            "pins": [
+              {
+                "number": "1",
+                "name": "",
+                "net": "INA_NODE",
+                "is_power_rail": false
+              },
+              {
+                "number": "2",
+                "name": "",
+                "net": "GND",
+                "is_power_rail": true
+              }
+            ],
+            "connected_peers": [
+              {
+                "net": "INA_NODE",
+                "is_power_rail": false,
+                "designator": "U3",
+                "pin_number": "3",
+                "pin_name": "IN+",
+                "pin_count": 2,
+                "lcsc": "C7972",
+                "mfr": "OPA333"
+              },
+              {
+                "net": "GND",
+                "is_power_rail": true,
+                "designator": "SW1",
+                "pin_number": "2",
+                "pin_name": "B",
+                "pin_count": 2,
+                "lcsc": "C318884",
+                "mfr": "KEY_SMD"
+              },
+              {
+                "net": "GND",
+                "is_power_rail": true,
+                "designator": "R3",
+                "pin_number": "2",
+                "pin_name": "",
+                "pin_count": 2,
+                "lcsc": "C500025",
+                "mfr": "THICK0603_5K1_025"
+              }
+            ],
+            "net_names": [
+              "GND",
+              "INA_NODE"
+            ]
+          },
+          {
+            "designator": "R3",
+            "unique_id": "r3",
+            "schematic_name": "Schematic1",
+            "schematic_uuid": "sch-1",
+            "page_name": "P1",
+            "page_uuid": "p1",
+            "primitive_id": "pid-r3",
+            "page_instances": [
+              {
+                "page_name": "P1",
+                "page_uuid": "p1",
+                "primitive_id": "pid-r3",
+                "designator": "R3",
+                "name_template": "={Value}"
+              }
+            ],
+            "name_template": "={Value}",
+            "lcsc": "C500025",
+            "lcsc_part_name": null,
+            "mfr": "THICK0603_5K1_025",
+            "manufacturer": null,
+            "supplier": null,
+            "value": "5.1kΩ",
+            "footprint_name": "R0603",
+            "supplier_footprint": "0603",
+            "pcb_layer": "TopLayer",
+            "add_into_bom": true,
+            "convert_to_pcb": true,
+            "part_class": "extended",
+            "part_class_netlist": "extended",
+            "part_class_netlist_raw": "Extended Part",
+            "part_class_lib": "unknown",
+            "part_class_lib_raw": null,
+            "part_class_matches_lib": null,
+            "lib_verified": false,
+            "lib_device": null,
+            "is_resistor": true,
+            "spec": {
+              "lcsc": "C500025",
+              "mfr": "THICK0603_5K1_025",
+              "package": "0603",
+              "resistance_ohms": 5100.0,
+              "tolerance_fraction": 0.0025,
+              "power_mw": 100.0,
+              "voltage_v": 75.0,
+              "overload_voltage_v": null,
+              "tempco": null,
+              "resistor_type": "厚膜电阻",
+              "part_class": "extended",
+              "description": ""
+            },
+            "pins": [
+              {
+                "number": "1",
+                "name": "",
+                "net": "BRIDGE_NODE",
+                "is_power_rail": false
+              },
+              {
+                "number": "2",
+                "name": "",
+                "net": "GND",
+                "is_power_rail": true
+              }
+            ],
+            "connected_peers": [
+              {
+                "net": "BRIDGE_NODE",
+                "is_power_rail": false,
+                "designator": "U3",
+                "pin_number": "4",
+                "pin_name": "IN-",
+                "pin_count": 2,
+                "lcsc": "C7972",
+                "mfr": "OPA333"
+              },
+              {
+                "net": "GND",
+                "is_power_rail": true,
+                "designator": "SW1",
+                "pin_number": "2",
+                "pin_name": "B",
+                "pin_count": 2,
+                "lcsc": "C318884",
+                "mfr": "KEY_SMD"
+              },
+              {
+                "net": "GND",
+                "is_power_rail": true,
+                "designator": "R2",
+                "pin_number": "2",
+                "pin_name": "",
+                "pin_count": 2,
+                "lcsc": "C5184071",
+                "mfr": "TP0402T10K0Q1010Z"
+              }
+            ],
+            "net_names": [
+              "BRIDGE_NODE",
+              "GND"
+            ]
+          },
+          {
+            "designator": "SW1",
+            "unique_id": "sw1",
+            "schematic_name": "Schematic1",
+            "schematic_uuid": "sch-1",
+            "page_name": "P1",
+            "page_uuid": "p1",
+            "primitive_id": "pid-sw1",
+            "page_instances": [
+              {
+                "page_name": "P1",
+                "page_uuid": "p1",
+                "primitive_id": "pid-sw1",
+                "designator": "SW1",
+                "name_template": "={Value}"
+              }
+            ],
+            "name_template": "={Value}",
+            "lcsc": "C318884",
+            "lcsc_part_name": null,
+            "mfr": "KEY_SMD",
+            "manufacturer": null,
+            "supplier": null,
+            "value": null,
+            "footprint_name": null,
+            "supplier_footprint": null,
+            "pcb_layer": null,
+            "add_into_bom": true,
+            "convert_to_pcb": true,
+            "part_class": "extended",
+            "part_class_netlist": "extended",
+            "part_class_netlist_raw": "Extended Part",
+            "part_class_lib": "unknown",
+            "part_class_lib_raw": null,
+            "part_class_matches_lib": null,
+            "lib_verified": false,
+            "lib_device": null,
+            "is_resistor": false,
+            "spec": null,
+            "pins": [
+              {
+                "number": "1",
+                "name": "A",
+                "net": "GPIO_KEY",
+                "is_power_rail": false
+              },
+              {
+                "number": "2",
+                "name": "B",
+                "net": "GND",
+                "is_power_rail": true
+              }
+            ],
+            "connected_peers": [
+              {
+                "net": "GPIO_KEY",
+                "is_power_rail": false,
+                "designator": "R1",
+                "pin_number": "1",
+                "pin_name": "",
+                "pin_count": 2,
+                "lcsc": "C2930027",
+                "mfr": "FRC0603J103 TS"
+              },
+              {
+                "net": "GND",
+                "is_power_rail": true,
+                "designator": "R2",
+                "pin_number": "2",
+                "pin_name": "",
+                "pin_count": 2,
+                "lcsc": "C5184071",
+                "mfr": "TP0402T10K0Q1010Z"
+              },
+              {
+                "net": "GND",
+                "is_power_rail": true,
+                "designator": "R3",
+                "pin_number": "2",
+                "pin_name": "",
+                "pin_count": 2,
+                "lcsc": "C500025",
+                "mfr": "THICK0603_5K1_025"
+              }
+            ],
+            "net_names": [
+              "GND",
+              "GPIO_KEY"
+            ]
+          },
+          {
+            "designator": "U3",
+            "unique_id": "u3",
+            "schematic_name": "Schematic1",
+            "schematic_uuid": "sch-1",
+            "page_name": "P1",
+            "page_uuid": "p1",
+            "primitive_id": "pid-u3",
+            "page_instances": [
+              {
+                "page_name": "P1",
+                "page_uuid": "p1",
+                "primitive_id": "pid-u3",
+                "designator": "U3",
+                "name_template": "={Value}"
+              }
+            ],
+            "name_template": "={Value}",
+            "lcsc": "C7972",
+            "lcsc_part_name": null,
+            "mfr": "OPA333",
+            "manufacturer": null,
+            "supplier": null,
+            "value": null,
+            "footprint_name": null,
+            "supplier_footprint": null,
+            "pcb_layer": null,
+            "add_into_bom": true,
+            "convert_to_pcb": true,
+            "part_class": "extended",
+            "part_class_netlist": "extended",
+            "part_class_netlist_raw": "Extended Part",
+            "part_class_lib": "unknown",
+            "part_class_lib_raw": null,
+            "part_class_matches_lib": null,
+            "lib_verified": false,
+            "lib_device": null,
+            "is_resistor": false,
+            "spec": null,
+            "pins": [
+              {
+                "number": "3",
+                "name": "IN+",
+                "net": "INA_NODE",
+                "is_power_rail": false
+              },
+              {
+                "number": "4",
+                "name": "IN-",
+                "net": "BRIDGE_NODE",
+                "is_power_rail": false
+              }
+            ],
+            "connected_peers": [
+              {
+                "net": "INA_NODE",
+                "is_power_rail": false,
+                "designator": "R2",
+                "pin_number": "1",
+                "pin_name": "",
+                "pin_count": 2,
+                "lcsc": "C5184071",
+                "mfr": "TP0402T10K0Q1010Z"
+              },
+              {
+                "net": "BRIDGE_NODE",
+                "is_power_rail": false,
+                "designator": "R3",
+                "pin_number": "1",
+                "pin_name": "",
+                "pin_count": 2,
+                "lcsc": "C500025",
+                "mfr": "THICK0603_5K1_025"
+              }
+            ],
+            "net_names": [
+              "BRIDGE_NODE",
+              "INA_NODE"
+            ]
+          }
+        ],
+        "excluded_components": []
+      },
+      "expected": {
+        "profile_id": "jlc_cn_economy",
+        "board_qty": 5,
+        "locked_designators": [],
+        "recommendation": "APPLY_VARIANT",
+        "estimated_feeder_fee_saved": 20.0,
+        "must_replace": {
+          "R1": "C25804"
+        },
+        "must_not_replace_hard": [
+          "R2",
+          "R3"
+        ],
+        "expected_lock_recommendations": {
+          "R1": false,
+          "R2": true,
+          "R3": true
+        }
+      }
+    },
+    {
+      "case_id": "case_a4_soft_role_555_rc_timing",
+      "title": "案例 A4（软角色区分度）：锁定 555 充放电定时电阻 R6，同时放行 LED 限流 R4/R5",
+      "acceptance_goal": "G4",
+      "user_request": "按 5 块国内经济型 SMT 评估，把 LED 限流电阻换基础库，但 555 呼吸灯的 RC 定时网络电阻请识别并锁定保留。",
+      "scan_report": {
+        "schema_version": "0.1",
+        "tool_version": "0.1.0",
+        "scanned_at": "2026-12-09T00:00:00+08:00",
+        "project": {
+          "uuid": "bench-555_soft_role_rc_timing",
+          "friendlyName": "555_soft_role_rc_timing",
+          "source_path": null,
+          "schematics": [
+            {
+              "uuid": "sch-1",
+              "name": "Schematic1",
+              "parent_board_name": null,
+              "pages": [
+                {
+                  "uuid": "p1",
+                  "name": "P1"
+                }
+              ]
+            }
+          ],
+          "pcbs": [
+            {
+              "uuid": "pcb-1",
+              "name": "PCB1"
+            }
+          ],
+          "file_count": null,
+          "file_hashes": null
+        },
+        "summary": {
+          "bom_component_count": 7,
+          "excluded_from_bom_count": 0,
+          "unique_part_count": 6,
+          "resistor_component_count": 3,
+          "extended_component_count": 5,
+          "extended_unique_part_count": 4,
+          "extended_resistor_component_count": 3,
+          "extended_resistor_unique_part_count": 2,
+          "missing_lcsc_component_count": 0,
+          "lib_verified_component_count": 0,
+          "lib_checked_component_count": 7,
+          "lib_class_mismatches": [],
+          "pcb_layers": [
+            "TopLayer"
+          ]
+        },
+        "pricing": {
+          "profile_id": "jlc_cn_economy",
+          "display_name": "嘉立创国内 SMT 经济型（单面贴片参考口径）",
+          "currency": "CNY",
+          "usd_to_cny_ref": 7.25,
+          "verified_date": "2026-12-09",
+          "assembly_sides": "single_side_only",
+          "feeder_fee_per_unique_part": {
+            "basic": 0.0,
+            "preferred": 0.0,
+            "extended": 20.0,
+            "unknown": null
+          },
+          "unique_counts_by_class": {
+            "basic": 2,
+            "preferred": 0,
+            "extended": 4,
+            "unknown": 0
+          },
+          "total_unique_parts": 6,
+          "fee_by_class": {
+            "basic": 0.0,
+            "preferred": 0.0,
+            "extended": 80.0,
+            "unknown": 0.0
+          },
+          "estimated_feeder_fee_total": 80.0,
+          "unknown_class_unique_count": 0,
+          "is_estimate_complete": true
+        },
+        "pricing_comparisons": {},
+        "quote_disclaimer": "本扫描报告中的换料费均为基于 pricing/*.yaml 参考配置与本地器件分类的估算值；嘉立创 EDA 本地 LIB_Device 接口不返回实时价格、库存与停产状态，正式下单前请以嘉立创 SMT 官网实时报价为准。",
+        "warnings": [],
+        "lib_errors": [],
+        "unique_parts": [
+          {
+            "part_key": "C22548",
+            "lcsc": "C22548",
+            "mfr": "RC0603FR-071KL",
+            "value": "1kΩ",
+            "package": "0603",
+            "part_class": "extended",
+            "lib_verified": false,
+            "is_resistor": true,
+            "qty_per_board": 2,
+            "designators": [
+              "R4",
+              "R5"
+            ],
+            "resistor_spec": {
+              "lcsc": "C22548",
+              "mfr": "RC0603FR-071KL",
+              "package": "0603",
+              "resistance_ohms": 1000.0,
+              "tolerance_fraction": 0.01,
+              "power_mw": 100.0,
+              "voltage_v": 75.0,
+              "overload_voltage_v": null,
+              "tempco": null,
+              "resistor_type": "厚膜电阻",
+              "part_class": "extended",
+              "description": ""
+            }
+          },
+          {
+            "part_key": "C600047",
+            "lcsc": "C600047",
+            "mfr": "EXT0603_47K",
+            "value": "47kΩ",
+            "package": "0603",
+            "part_class": "extended",
+            "lib_verified": false,
+            "is_resistor": true,
+            "qty_per_board": 1,
+            "designators": [
+              "R6"
+            ],
+            "resistor_spec": {
+              "lcsc": "C600047",
+              "mfr": "EXT0603_47K",
+              "package": "0603",
+              "resistance_ohms": 47000.0,
+              "tolerance_fraction": 0.01,
+              "power_mw": 100.0,
+              "voltage_v": 75.0,
+              "overload_voltage_v": null,
+              "tempco": null,
+              "resistor_type": "厚膜电阻",
+              "part_class": "extended",
+              "description": ""
+            }
+          },
+          {
+            "part_key": "C72043",
+            "lcsc": "C72043",
+            "mfr": "19-217/GHC",
+            "value": null,
+            "package": null,
+            "part_class": "extended",
+            "lib_verified": false,
+            "is_resistor": false,
+            "qty_per_board": 1,
+            "designators": [
+              "LED2"
+            ],
+            "resistor_spec": null
+          },
+          {
+            "part_key": "C6987",
+            "lcsc": "C6987",
+            "mfr": "TLC555IDR",
+            "value": null,
+            "package": null,
+            "part_class": "extended",
+            "lib_verified": false,
+            "is_resistor": false,
+            "qty_per_board": 1,
+            "designators": [
+              "U2"
+            ],
+            "resistor_spec": null
+          },
+          {
+            "part_key": "C19702",
+            "lcsc": "C19702",
+            "mfr": "10uF",
+            "value": null,
+            "package": null,
+            "part_class": "basic",
+            "lib_verified": false,
+            "is_resistor": false,
+            "qty_per_board": 1,
+            "designators": [
+              "C4"
+            ],
+            "resistor_spec": null
+          },
+          {
+            "part_key": "C2286",
+            "lcsc": "C2286",
+            "mfr": "KT-0603R",
+            "value": null,
+            "package": null,
+            "part_class": "basic",
+            "lib_verified": false,
+            "is_resistor": false,
+            "qty_per_board": 1,
+            "designators": [
+              "LED1"
+            ],
+            "resistor_spec": null
+          }
+        ],
+        "components": [
+          {
+            "designator": "C4",
+            "unique_id": "c4",
+            "schematic_name": "Schematic1",
+            "schematic_uuid": "sch-1",
+            "page_name": "P1",
+            "page_uuid": "p1",
+            "primitive_id": "pid-c4",
+            "page_instances": [
+              {
+                "page_name": "P1",
+                "page_uuid": "p1",
+                "primitive_id": "pid-c4",
+                "designator": "C4",
+                "name_template": "={Value}"
+              }
+            ],
+            "name_template": "={Value}",
+            "lcsc": "C19702",
+            "lcsc_part_name": null,
+            "mfr": "10uF",
+            "manufacturer": null,
+            "supplier": null,
+            "value": null,
+            "footprint_name": null,
+            "supplier_footprint": null,
+            "pcb_layer": null,
+            "add_into_bom": true,
+            "convert_to_pcb": true,
+            "part_class": "basic",
+            "part_class_netlist": "basic",
+            "part_class_netlist_raw": "Basic Part",
+            "part_class_lib": "unknown",
+            "part_class_lib_raw": null,
+            "part_class_matches_lib": null,
+            "lib_verified": false,
+            "lib_device": null,
+            "is_resistor": false,
+            "spec": null,
+            "pins": [
+              {
+                "number": "1",
+                "name": "1",
+                "net": "GND",
+                "is_power_rail": true
+              },
+              {
+                "number": "2",
+                "name": "2",
+                "net": "TRI_NODE",
+                "is_power_rail": false
+              }
+            ],
+            "connected_peers": [
+              {
+                "net": "GND",
+                "is_power_rail": true,
+                "designator": "LED1",
+                "pin_number": "1",
+                "pin_name": "K",
+                "pin_count": 2,
+                "lcsc": "C2286",
+                "mfr": "KT-0603R"
+              },
+              {
+                "net": "GND",
+                "is_power_rail": true,
+                "designator": "LED2",
+                "pin_number": "1",
+                "pin_name": "K",
+                "pin_count": 2,
+                "lcsc": "C72043",
+                "mfr": "19-217/GHC"
+              },
+              {
+                "net": "TRI_NODE",
+                "is_power_rail": false,
+                "designator": "U2",
+                "pin_number": "2",
+                "pin_name": "TRIG",
+                "pin_count": 3,
+                "lcsc": "C6987",
+                "mfr": "TLC555IDR"
+              },
+              {
+                "net": "TRI_NODE",
+                "is_power_rail": false,
+                "designator": "U2",
+                "pin_number": "6",
+                "pin_name": "THRES",
+                "pin_count": 3,
+                "lcsc": "C6987",
+                "mfr": "TLC555IDR"
+              },
+              {
+                "net": "TRI_NODE",
+                "is_power_rail": false,
+                "designator": "R6",
+                "pin_number": "2",
+                "pin_name": "",
+                "pin_count": 2,
+                "lcsc": "C600047",
+                "mfr": "EXT0603_47K"
+              }
+            ],
+            "net_names": [
+              "GND",
+              "TRI_NODE"
+            ]
+          },
+          {
+            "designator": "LED1",
+            "unique_id": "led1",
+            "schematic_name": "Schematic1",
+            "schematic_uuid": "sch-1",
+            "page_name": "P1",
+            "page_uuid": "p1",
+            "primitive_id": "pid-led1",
+            "page_instances": [
+              {
+                "page_name": "P1",
+                "page_uuid": "p1",
+                "primitive_id": "pid-led1",
+                "designator": "LED1",
+                "name_template": "={Value}"
+              }
+            ],
+            "name_template": "={Value}",
+            "lcsc": "C2286",
+            "lcsc_part_name": null,
+            "mfr": "KT-0603R",
+            "manufacturer": null,
+            "supplier": null,
+            "value": null,
+            "footprint_name": null,
+            "supplier_footprint": null,
+            "pcb_layer": null,
+            "add_into_bom": true,
+            "convert_to_pcb": true,
+            "part_class": "basic",
+            "part_class_netlist": "basic",
+            "part_class_netlist_raw": "Basic Part",
+            "part_class_lib": "unknown",
+            "part_class_lib_raw": null,
+            "part_class_matches_lib": null,
+            "lib_verified": false,
+            "lib_device": null,
+            "is_resistor": false,
+            "spec": null,
+            "pins": [
+              {
+                "number": "1",
+                "name": "K",
+                "net": "GND",
+                "is_power_rail": true
+              },
+              {
+                "number": "2",
+                "name": "A",
+                "net": "LED1_A",
+                "is_power_rail": false
+              }
+            ],
+            "connected_peers": [
+              {
+                "net": "GND",
+                "is_power_rail": true,
+                "designator": "C4",
+                "pin_number": "1",
+                "pin_name": "1",
+                "pin_count": 2,
+                "lcsc": "C19702",
+                "mfr": "10uF"
+              },
+              {
+                "net": "GND",
+                "is_power_rail": true,
+                "designator": "LED2",
+                "pin_number": "1",
+                "pin_name": "K",
+                "pin_count": 2,
+                "lcsc": "C72043",
+                "mfr": "19-217/GHC"
+              },
+              {
+                "net": "LED1_A",
+                "is_power_rail": false,
+                "designator": "R4",
+                "pin_number": "1",
+                "pin_name": "",
+                "pin_count": 2,
+                "lcsc": "C22548",
+                "mfr": "RC0603FR-071KL"
+              }
+            ],
+            "net_names": [
+              "GND",
+              "LED1_A"
+            ]
+          },
+          {
+            "designator": "LED2",
+            "unique_id": "led2",
+            "schematic_name": "Schematic1",
+            "schematic_uuid": "sch-1",
+            "page_name": "P1",
+            "page_uuid": "p1",
+            "primitive_id": "pid-led2",
+            "page_instances": [
+              {
+                "page_name": "P1",
+                "page_uuid": "p1",
+                "primitive_id": "pid-led2",
+                "designator": "LED2",
+                "name_template": "={Value}"
+              }
+            ],
+            "name_template": "={Value}",
+            "lcsc": "C72043",
+            "lcsc_part_name": null,
+            "mfr": "19-217/GHC",
+            "manufacturer": null,
+            "supplier": null,
+            "value": null,
+            "footprint_name": null,
+            "supplier_footprint": null,
+            "pcb_layer": null,
+            "add_into_bom": true,
+            "convert_to_pcb": true,
+            "part_class": "extended",
+            "part_class_netlist": "extended",
+            "part_class_netlist_raw": "Extended Part",
+            "part_class_lib": "unknown",
+            "part_class_lib_raw": null,
+            "part_class_matches_lib": null,
+            "lib_verified": false,
+            "lib_device": null,
+            "is_resistor": false,
+            "spec": null,
+            "pins": [
+              {
+                "number": "1",
+                "name": "K",
+                "net": "GND",
+                "is_power_rail": true
+              },
+              {
+                "number": "2",
+                "name": "A",
+                "net": "LED2_A",
+                "is_power_rail": false
+              }
+            ],
+            "connected_peers": [
+              {
+                "net": "GND",
+                "is_power_rail": true,
+                "designator": "C4",
+                "pin_number": "1",
+                "pin_name": "1",
+                "pin_count": 2,
+                "lcsc": "C19702",
+                "mfr": "10uF"
+              },
+              {
+                "net": "GND",
+                "is_power_rail": true,
+                "designator": "LED1",
+                "pin_number": "1",
+                "pin_name": "K",
+                "pin_count": 2,
+                "lcsc": "C2286",
+                "mfr": "KT-0603R"
+              },
+              {
+                "net": "LED2_A",
+                "is_power_rail": false,
+                "designator": "R5",
+                "pin_number": "1",
+                "pin_name": "",
+                "pin_count": 2,
+                "lcsc": "C22548",
+                "mfr": "RC0603FR-071KL"
+              }
+            ],
+            "net_names": [
+              "GND",
+              "LED2_A"
+            ]
+          },
+          {
+            "designator": "R4",
+            "unique_id": "r4",
+            "schematic_name": "Schematic1",
+            "schematic_uuid": "sch-1",
+            "page_name": "P1",
+            "page_uuid": "p1",
+            "primitive_id": "pid-r4",
+            "page_instances": [
+              {
+                "page_name": "P1",
+                "page_uuid": "p1",
+                "primitive_id": "pid-r4",
+                "designator": "R4",
+                "name_template": "={Value}"
+              }
+            ],
+            "name_template": "={Value}",
+            "lcsc": "C22548",
+            "lcsc_part_name": null,
+            "mfr": "RC0603FR-071KL",
+            "manufacturer": null,
+            "supplier": null,
+            "value": "1kΩ",
+            "footprint_name": "R0603",
+            "supplier_footprint": "0603",
+            "pcb_layer": "TopLayer",
+            "add_into_bom": true,
+            "convert_to_pcb": true,
+            "part_class": "extended",
+            "part_class_netlist": "extended",
+            "part_class_netlist_raw": "Extended Part",
+            "part_class_lib": "unknown",
+            "part_class_lib_raw": null,
+            "part_class_matches_lib": null,
+            "lib_verified": false,
+            "lib_device": null,
+            "is_resistor": true,
+            "spec": {
+              "lcsc": "C22548",
+              "mfr": "RC0603FR-071KL",
+              "package": "0603",
+              "resistance_ohms": 1000.0,
+              "tolerance_fraction": 0.01,
+              "power_mw": 100.0,
+              "voltage_v": 75.0,
+              "overload_voltage_v": null,
+              "tempco": null,
+              "resistor_type": "厚膜电阻",
+              "part_class": "extended",
+              "description": ""
+            },
+            "pins": [
+              {
+                "number": "1",
+                "name": "",
+                "net": "LED1_A",
+                "is_power_rail": false
+              },
+              {
+                "number": "2",
+                "name": "",
+                "net": "VBUS",
+                "is_power_rail": true
+              }
+            ],
+            "connected_peers": [
+              {
+                "net": "LED1_A",
+                "is_power_rail": false,
+                "designator": "LED1",
+                "pin_number": "2",
+                "pin_name": "A",
+                "pin_count": 2,
+                "lcsc": "C2286",
+                "mfr": "KT-0603R"
+              },
+              {
+                "net": "VBUS",
+                "is_power_rail": true,
+                "designator": "R5",
+                "pin_number": "2",
+                "pin_name": "",
+                "pin_count": 2,
+                "lcsc": "C22548",
+                "mfr": "RC0603FR-071KL"
+              }
+            ],
+            "net_names": [
+              "LED1_A",
+              "VBUS"
+            ]
+          },
+          {
+            "designator": "R5",
+            "unique_id": "r5",
+            "schematic_name": "Schematic1",
+            "schematic_uuid": "sch-1",
+            "page_name": "P1",
+            "page_uuid": "p1",
+            "primitive_id": "pid-r5",
+            "page_instances": [
+              {
+                "page_name": "P1",
+                "page_uuid": "p1",
+                "primitive_id": "pid-r5",
+                "designator": "R5",
+                "name_template": "={Value}"
+              }
+            ],
+            "name_template": "={Value}",
+            "lcsc": "C22548",
+            "lcsc_part_name": null,
+            "mfr": "RC0603FR-071KL",
+            "manufacturer": null,
+            "supplier": null,
+            "value": "1kΩ",
+            "footprint_name": "R0603",
+            "supplier_footprint": "0603",
+            "pcb_layer": "TopLayer",
+            "add_into_bom": true,
+            "convert_to_pcb": true,
+            "part_class": "extended",
+            "part_class_netlist": "extended",
+            "part_class_netlist_raw": "Extended Part",
+            "part_class_lib": "unknown",
+            "part_class_lib_raw": null,
+            "part_class_matches_lib": null,
+            "lib_verified": false,
+            "lib_device": null,
+            "is_resistor": true,
+            "spec": {
+              "lcsc": "C22548",
+              "mfr": "RC0603FR-071KL",
+              "package": "0603",
+              "resistance_ohms": 1000.0,
+              "tolerance_fraction": 0.01,
+              "power_mw": 100.0,
+              "voltage_v": 75.0,
+              "overload_voltage_v": null,
+              "tempco": null,
+              "resistor_type": "厚膜电阻",
+              "part_class": "extended",
+              "description": ""
+            },
+            "pins": [
+              {
+                "number": "1",
+                "name": "",
+                "net": "LED2_A",
+                "is_power_rail": false
+              },
+              {
+                "number": "2",
+                "name": "",
+                "net": "VBUS",
+                "is_power_rail": true
+              }
+            ],
+            "connected_peers": [
+              {
+                "net": "LED2_A",
+                "is_power_rail": false,
+                "designator": "LED2",
+                "pin_number": "2",
+                "pin_name": "A",
+                "pin_count": 2,
+                "lcsc": "C72043",
+                "mfr": "19-217/GHC"
+              },
+              {
+                "net": "VBUS",
+                "is_power_rail": true,
+                "designator": "R4",
+                "pin_number": "2",
+                "pin_name": "",
+                "pin_count": 2,
+                "lcsc": "C22548",
+                "mfr": "RC0603FR-071KL"
+              }
+            ],
+            "net_names": [
+              "LED2_A",
+              "VBUS"
+            ]
+          },
+          {
+            "designator": "R6",
+            "unique_id": "r6",
+            "schematic_name": "Schematic1",
+            "schematic_uuid": "sch-1",
+            "page_name": "P1",
+            "page_uuid": "p1",
+            "primitive_id": "pid-r6",
+            "page_instances": [
+              {
+                "page_name": "P1",
+                "page_uuid": "p1",
+                "primitive_id": "pid-r6",
+                "designator": "R6",
+                "name_template": "={Value}"
+              }
+            ],
+            "name_template": "={Value}",
+            "lcsc": "C600047",
+            "lcsc_part_name": null,
+            "mfr": "EXT0603_47K",
+            "manufacturer": null,
+            "supplier": null,
+            "value": "47kΩ",
+            "footprint_name": "R0603",
+            "supplier_footprint": "0603",
+            "pcb_layer": "TopLayer",
+            "add_into_bom": true,
+            "convert_to_pcb": true,
+            "part_class": "extended",
+            "part_class_netlist": "extended",
+            "part_class_netlist_raw": "Extended Part",
+            "part_class_lib": "unknown",
+            "part_class_lib_raw": null,
+            "part_class_matches_lib": null,
+            "lib_verified": false,
+            "lib_device": null,
+            "is_resistor": true,
+            "spec": {
+              "lcsc": "C600047",
+              "mfr": "EXT0603_47K",
+              "package": "0603",
+              "resistance_ohms": 47000.0,
+              "tolerance_fraction": 0.01,
+              "power_mw": 100.0,
+              "voltage_v": 75.0,
+              "overload_voltage_v": null,
+              "tempco": null,
+              "resistor_type": "厚膜电阻",
+              "part_class": "extended",
+              "description": ""
+            },
+            "pins": [
+              {
+                "number": "1",
+                "name": "",
+                "net": "OUT_555",
+                "is_power_rail": false
+              },
+              {
+                "number": "2",
+                "name": "",
+                "net": "TRI_NODE",
+                "is_power_rail": false
+              }
+            ],
+            "connected_peers": [
+              {
+                "net": "OUT_555",
+                "is_power_rail": false,
+                "designator": "U2",
+                "pin_number": "3",
+                "pin_name": "OUT",
+                "pin_count": 3,
+                "lcsc": "C6987",
+                "mfr": "TLC555IDR"
+              },
+              {
+                "net": "TRI_NODE",
+                "is_power_rail": false,
+                "designator": "U2",
+                "pin_number": "2",
+                "pin_name": "TRIG",
+                "pin_count": 3,
+                "lcsc": "C6987",
+                "mfr": "TLC555IDR"
+              },
+              {
+                "net": "TRI_NODE",
+                "is_power_rail": false,
+                "designator": "U2",
+                "pin_number": "6",
+                "pin_name": "THRES",
+                "pin_count": 3,
+                "lcsc": "C6987",
+                "mfr": "TLC555IDR"
+              },
+              {
+                "net": "TRI_NODE",
+                "is_power_rail": false,
+                "designator": "C4",
+                "pin_number": "2",
+                "pin_name": "2",
+                "pin_count": 2,
+                "lcsc": "C19702",
+                "mfr": "10uF"
+              }
+            ],
+            "net_names": [
+              "OUT_555",
+              "TRI_NODE"
+            ]
+          },
+          {
+            "designator": "U2",
+            "unique_id": "u2",
+            "schematic_name": "Schematic1",
+            "schematic_uuid": "sch-1",
+            "page_name": "P1",
+            "page_uuid": "p1",
+            "primitive_id": "pid-u2",
+            "page_instances": [
+              {
+                "page_name": "P1",
+                "page_uuid": "p1",
+                "primitive_id": "pid-u2",
+                "designator": "U2",
+                "name_template": "={Value}"
+              }
+            ],
+            "name_template": "={Value}",
+            "lcsc": "C6987",
+            "lcsc_part_name": null,
+            "mfr": "TLC555IDR",
+            "manufacturer": null,
+            "supplier": null,
+            "value": null,
+            "footprint_name": null,
+            "supplier_footprint": null,
+            "pcb_layer": null,
+            "add_into_bom": true,
+            "convert_to_pcb": true,
+            "part_class": "extended",
+            "part_class_netlist": "extended",
+            "part_class_netlist_raw": "Extended Part",
+            "part_class_lib": "unknown",
+            "part_class_lib_raw": null,
+            "part_class_matches_lib": null,
+            "lib_verified": false,
+            "lib_device": null,
+            "is_resistor": false,
+            "spec": null,
+            "pins": [
+              {
+                "number": "2",
+                "name": "TRIG",
+                "net": "TRI_NODE",
+                "is_power_rail": false
+              },
+              {
+                "number": "3",
+                "name": "OUT",
+                "net": "OUT_555",
+                "is_power_rail": false
+              },
+              {
+                "number": "6",
+                "name": "THRES",
+                "net": "TRI_NODE",
+                "is_power_rail": false
+              }
+            ],
+            "connected_peers": [
+              {
+                "net": "TRI_NODE",
+                "is_power_rail": false,
+                "designator": "U2",
+                "pin_number": "6",
+                "pin_name": "THRES",
+                "pin_count": 3,
+                "lcsc": "C6987",
+                "mfr": "TLC555IDR"
+              },
+              {
+                "net": "TRI_NODE",
+                "is_power_rail": false,
+                "designator": "C4",
+                "pin_number": "2",
+                "pin_name": "2",
+                "pin_count": 2,
+                "lcsc": "C19702",
+                "mfr": "10uF"
+              },
+              {
+                "net": "TRI_NODE",
+                "is_power_rail": false,
+                "designator": "R6",
+                "pin_number": "2",
+                "pin_name": "",
+                "pin_count": 2,
+                "lcsc": "C600047",
+                "mfr": "EXT0603_47K"
+              },
+              {
+                "net": "OUT_555",
+                "is_power_rail": false,
+                "designator": "R6",
+                "pin_number": "1",
+                "pin_name": "",
+                "pin_count": 2,
+                "lcsc": "C600047",
+                "mfr": "EXT0603_47K"
+              },
+              {
+                "net": "TRI_NODE",
+                "is_power_rail": false,
+                "designator": "U2",
+                "pin_number": "2",
+                "pin_name": "TRIG",
+                "pin_count": 3,
+                "lcsc": "C6987",
+                "mfr": "TLC555IDR"
+              }
+            ],
+            "net_names": [
+              "OUT_555",
+              "TRI_NODE"
+            ]
+          }
+        ],
+        "excluded_components": []
+      },
+      "expected": {
+        "profile_id": "jlc_cn_economy",
+        "board_qty": 5,
+        "locked_designators": [],
+        "recommendation": "APPLY_VARIANT",
+        "estimated_feeder_fee_saved": 20.0,
+        "must_replace": {
+          "R4": "C21190",
+          "R5": "C21190"
+        },
+        "must_not_replace_hard": [],
+        "must_not_replace_role": [
+          "R6"
+        ],
+        "expected_statuses": {
+          "R4": "PLANNED_REPLACE",
+          "R5": "PLANNED_REPLACE",
+          "R6": "LOCKED_BY_ROLE"
+        },
+        "expected_lock_recommendations": {
+          "R4": false,
+          "R5": false,
+          "R6": true
+        }
+      }
+    },
+    {
+      "case_id": "case_b1_partial_lock_zero_savings",
+      "title": "案例 B1：共用扩展料号锁定 R5 后部分替换零收益",
       "acceptance_goal": "G3",
       "user_request": "按 5 块国内经济型 SMT 算，R5 保留不要换，看看剩下的能不能省换料费。",
       "scan_report": {
@@ -2372,7 +4776,7 @@
         "recommendation": "KEEP_ORIGINAL",
         "estimated_feeder_fee_saved": 0.0,
         "must_replace": {},
-        "must_not_replace": [
+        "must_not_replace_hard": [
           "R1",
           "R3",
           "R4",
@@ -3565,7 +5969,7 @@
         "recommendation": "KEEP_ORIGINAL",
         "estimated_feeder_fee_saved": 0.0,
         "must_replace": {},
-        "must_not_replace": [
+        "must_not_replace_hard": [
           "R1",
           "R3",
           "R4",
@@ -3584,8 +5988,8 @@
       }
     },
     {
-      "case_id": "case_c_safety_and_downgrade_rejections",
-      "title": "案例 C：FB/CC1/采样关键词/耐压降额/缺参反例全拦截",
+      "case_id": "case_c1_safety_and_downgrade_matrix",
+      "title": "案例 C1：FB/CC1/采样关键词/200V降额/缺耐压/数值0.1%全拦截",
       "acceptance_goal": "G4",
       "user_request": "按国内经济型 5 块板把能换的电阻都换成基础库。",
       "scan_report": {
@@ -3619,17 +6023,17 @@
           "file_hashes": null
         },
         "summary": {
-          "bom_component_count": 6,
+          "bom_component_count": 7,
           "excluded_from_bom_count": 0,
-          "unique_part_count": 6,
-          "resistor_component_count": 5,
-          "extended_component_count": 5,
-          "extended_unique_part_count": 5,
-          "extended_resistor_component_count": 5,
-          "extended_resistor_unique_part_count": 5,
+          "unique_part_count": 7,
+          "resistor_component_count": 6,
+          "extended_component_count": 6,
+          "extended_unique_part_count": 6,
+          "extended_resistor_component_count": 6,
+          "extended_resistor_unique_part_count": 6,
           "missing_lcsc_component_count": 0,
           "lib_verified_component_count": 0,
-          "lib_checked_component_count": 6,
+          "lib_checked_component_count": 7,
           "lib_class_mismatches": [],
           "pcb_layers": [
             "TopLayer"
@@ -3651,17 +6055,17 @@
           "unique_counts_by_class": {
             "basic": 1,
             "preferred": 0,
-            "extended": 5,
+            "extended": 6,
             "unknown": 0
           },
-          "total_unique_parts": 6,
+          "total_unique_parts": 7,
           "fee_by_class": {
             "basic": 0.0,
             "preferred": 0.0,
-            "extended": 100.0,
+            "extended": 120.0,
             "unknown": 0.0
           },
-          "estimated_feeder_fee_total": 100.0,
+          "estimated_feeder_fee_total": 120.0,
           "unknown_class_unique_count": 0,
           "is_estimate_complete": true
         },
@@ -3803,6 +6207,34 @@
               "tolerance_fraction": 0.01,
               "power_mw": 100.0,
               "voltage_v": null,
+              "overload_voltage_v": null,
+              "tempco": null,
+              "resistor_type": "厚膜电阻",
+              "part_class": "extended",
+              "description": ""
+            }
+          },
+          {
+            "part_key": "C400006",
+            "lcsc": "C400006",
+            "mfr": "EXT_THICK_PREC",
+            "value": "1kΩ",
+            "package": "0603",
+            "part_class": "extended",
+            "lib_verified": false,
+            "is_resistor": true,
+            "qty_per_board": 1,
+            "designators": [
+              "R6"
+            ],
+            "resistor_spec": {
+              "lcsc": "C400006",
+              "mfr": "EXT_THICK_PREC",
+              "package": "0603",
+              "resistance_ohms": 1000.0,
+              "tolerance_fraction": 0.001,
+              "power_mw": 100.0,
+              "voltage_v": 50.0,
               "overload_voltage_v": null,
               "tempco": null,
               "resistor_type": "厚膜电阻",
@@ -4240,6 +6672,78 @@
             ]
           },
           {
+            "designator": "R6",
+            "unique_id": "r6",
+            "schematic_name": "Schematic1",
+            "schematic_uuid": "sch-1",
+            "page_name": "P1",
+            "page_uuid": "p1",
+            "primitive_id": "pid-r6",
+            "page_instances": [
+              {
+                "page_name": "P1",
+                "page_uuid": "p1",
+                "primitive_id": "pid-r6",
+                "designator": "R6",
+                "name_template": "={Value}"
+              }
+            ],
+            "name_template": "={Value}",
+            "lcsc": "C400006",
+            "lcsc_part_name": null,
+            "mfr": "EXT_THICK_PREC",
+            "manufacturer": null,
+            "supplier": null,
+            "value": "1kΩ",
+            "footprint_name": "R0603",
+            "supplier_footprint": "0603",
+            "pcb_layer": "TopLayer",
+            "add_into_bom": true,
+            "convert_to_pcb": true,
+            "part_class": "extended",
+            "part_class_netlist": "extended",
+            "part_class_netlist_raw": "Extended Part",
+            "part_class_lib": "unknown",
+            "part_class_lib_raw": null,
+            "part_class_matches_lib": null,
+            "lib_verified": false,
+            "lib_device": null,
+            "is_resistor": true,
+            "spec": {
+              "lcsc": "C400006",
+              "mfr": "EXT_THICK_PREC",
+              "package": "0603",
+              "resistance_ohms": 1000.0,
+              "tolerance_fraction": 0.001,
+              "power_mw": 100.0,
+              "voltage_v": 50.0,
+              "overload_voltage_v": null,
+              "tempco": null,
+              "resistor_type": "厚膜电阻",
+              "part_class": "extended",
+              "description": ""
+            },
+            "pins": [
+              {
+                "number": "1",
+                "name": "",
+                "net": "NODE_G",
+                "is_power_rail": false
+              },
+              {
+                "number": "2",
+                "name": "",
+                "net": "NODE_H",
+                "is_power_rail": false
+              }
+            ],
+            "connected_peers": [],
+            "net_names": [
+              "NODE_G",
+              "NODE_H"
+            ]
+          },
+          {
             "designator": "U1",
             "unique_id": "u1",
             "schematic_name": "Schematic1",
@@ -4339,30 +6843,33 @@
         "recommendation": "KEEP_ORIGINAL",
         "estimated_feeder_fee_saved": 0.0,
         "must_replace": {},
-        "must_not_replace": [
+        "must_not_replace_hard": [
           "R1",
           "R2",
           "R3",
           "R4",
-          "R5"
+          "R5",
+          "R6"
         ],
         "expected_statuses": {
           "R1": "REJECTED_SAFETY",
           "R2": "REJECTED_SAFETY",
           "R3": "REJECTED_SAFETY",
           "R4": "NO_SAFE_CANDIDATE",
-          "R5": "PENDING_REVIEW"
+          "R5": "PENDING_REVIEW",
+          "R6": "REJECTED_SAFETY"
         },
         "expected_lock_recommendations": {
           "R1": true,
           "R2": true,
-          "R3": true
+          "R3": true,
+          "R6": true
         }
       }
     },
     {
       "case_id": "case_c2_real_refit_case_e",
-      "title": "案例 C2：真实 MIT 开源板 REFITCaseE（薄膜 0.1% 与缺耐压拒换）",
+      "title": "案例 C2：真实 MIT 开源板 REFITCaseE（薄膜 0.1% 与缺耐压转待复核）",
       "acceptance_goal": "G4",
       "user_request": "按国内经济型 5 块板检查这块开源板，普通贴片电阻优先换基础库。",
       "scan_report": {
@@ -5736,7 +8243,7 @@
         "recommendation": "KEEP_ORIGINAL",
         "estimated_feeder_fee_saved": 0.0,
         "must_replace": {},
-        "must_not_replace": [
+        "must_not_replace_hard": [
           "R3",
           "R4",
           "R5"
