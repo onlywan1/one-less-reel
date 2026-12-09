@@ -130,6 +130,60 @@ class ApplierUnitTests(unittest.TestCase):
         self.assertIn("viaCount", joined)
         self.assertIn("placement/footprint", joined)
 
+    def test_compare_catches_unexpected_change_on_untouched_schematic_and_stale_pcb_supplier(self) -> None:
+        base = _snapshot()
+        base["schematics"].append(
+            {
+                "uuid": "s2",
+                "name": "Schematic2",
+                "nameTemplatesByUid": {"gge2": "={Value}"},
+                "ercEntries": [],
+                "netlist": {
+                    "version": "2.0.0",
+                    "components": {
+                        "gge2": {
+                            "props": {
+                                "Designator": "R99",
+                                "Supplier Part": "C11111",
+                                "Value": "10kΩ",
+                                "JLCPCB Part Class": "Basic Part",
+                            },
+                            "pinInfoMap": {"1": {"number": "1", "name": "", "net": "GND"}},
+                        }
+                    },
+                },
+            }
+        )
+        var = _snapshot(r1_lcsc="C23186", r1_class="Basic Part")
+        var["pcbs"][0]["components"]["R1"]["supplierId"] = "C269716"  # Stale PCB supplierId!
+        var["schematics"].append(
+            {
+                "uuid": "s2",
+                "name": "Schematic2",
+                "nameTemplatesByUid": {"gge2": "={Value}"},
+                "ercEntries": [],
+                "netlist": {
+                    "version": "2.0.0",
+                    "components": {
+                        "gge2": {
+                            "props": {
+                                "Designator": "R99",
+                                "Supplier Part": "C22222",  # Unexpected BOM change on untouched sheet!
+                                "Value": "10kΩ",
+                                "JLCPCB Part Class": "Basic Part",
+                            },
+                            "pinInfoMap": {"1": {"number": "1", "name": "", "net": "GND"}},
+                        }
+                    },
+                },
+            }
+        )
+        cmp_res = compare_board_snapshots(base, var, self.planned)
+        self.assertFalse(cmp_res["passed"])
+        joined = " | ".join(cmp_res["failures"])
+        self.assertIn("Schematic2: unexpected BOM change", joined)
+        self.assertIn("PCB SupplierId not updated", joined)
+
     def test_rollback_removes_variant_and_verifies_source_hashes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

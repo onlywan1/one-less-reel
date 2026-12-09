@@ -12,7 +12,7 @@ from typing import Any
 import yaml
 
 from . import __version__
-from .eda_bridge import EdaCliError, eda_session, invoke_js
+from .eda_bridge import eda_session, fetch_lib_devices
 from .pricing import calculate_feeder_fees, fee_for_part_class, load_pricing_profile
 from .scanner import designator_sort_key, is_global_power_rail
 from .spec_parser import (
@@ -24,31 +24,6 @@ from .spec_parser import (
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_POLICY_REL = Path("rules/safety_policy.yaml")
 DEFAULT_CATALOG_REL = Path("catalog/resistors_basic_snapshot.json")
-
-_VERIFY_TARGETS_JS = r"""
-const ids = (__CLI__.args && Array.isArray(__CLI__.args.lcscIds)) ? __CLI__.args.lcscIds : [];
-const out = {};
-for (let i = 0; i < ids.length; i += 40) {
-  const batch = ids.slice(i, i + 40);
-  const resp = await eda.lib_Device.getByLcscIds(batch);
-  const list = Array.isArray(resp) ? resp : (resp ? [resp] : []);
-  for (const dev of list) {
-    if (!dev || typeof dev !== 'object') continue;
-    const other = dev.otherProperty || {};
-    const cid = String(other['Supplier Part'] || '').trim().toUpperCase();
-    if (cid && !out[cid]) {
-      out[cid] = {
-        uuid: dev.uuid || null,
-        libraryUuid: dev.libraryUuid || null,
-        name: dev.name || null,
-        description: dev.description || '',
-        otherProperty: other,
-      };
-    }
-  }
-}
-return out;
-"""
 
 
 def _resolve_repo_file(explicit: str | Path | None, rel_path: Path) -> Path:
@@ -319,62 +294,153 @@ def _apply_verified_lib_devices(
     policy: dict[str, Any],
     *,
     allow_preferred: bool,
+    profile: dict[str, Any] | None = None,
 ) -> list[str]:
-    """Attach live lib_Device metadata and drop any replacement whose live class/spec fails safety checks."""
+    """Attach live lib_Device metadata, reject non-compliant source groups, and recompute bundle net savings."""
     allowed_classes = {"basic", "preferred"} if allow_preferred else {"basic"}
+    resolved_profile = profile or load_pricing_profile(plan["constraints"]["profile_id"])
     warnings: list[str] = []
-    invalid_targets: dict[str, str] = {}
+    # Track rejection reasons per source_lcsc so two distinct source specs targeting the same C-code
+    # never falsely knock out the compliant source group.
+    invalid_by_source: dict[str, str] = {}
+    warned_keys: set[tuple[str, str]] = set()
+    target_already_on_board: dict[str, bool] = {}
 
     for rep in plan["planned_replacements"]:
-        target_lcsc = rep["target"]["lcsc"]
+        src_lcsc = str(rep["source_lcsc"])
+        target_lcsc = str(rep["target"]["lcsc"])
+        target_already_on_board[target_lcsc] = bool(rep["target"].get("already_on_board"))
         dev = verified_devices.get(target_lcsc)
-        if not dev:
-            invalid_targets[target_lcsc] = "not_found_in_eda_lib_Device"
-            continue
-        live_other = dev.get("otherProperty") or {}
-        live_class = normalize_part_class(live_other.get("JLCPCB Part Class"))
-        if live_class not in allowed_classes:
-            invalid_targets[target_lcsc] = f"live_part_class_not_eligible:{live_class}"
-            continue
-        live_spec = extract_resistor_spec_from_eda_props(live_other, dev)
-        ok, reasons = check_replacement_non_downgrade(rep["source_spec"], live_spec, policy)
-        if not ok:
-            invalid_targets[target_lcsc] = f"live_spec_rejected:{';'.join(reasons)}"
-            continue
-        rep["target"]["lib_verified"] = True
-        rep["target"]["library_uuid"] = dev.get("libraryUuid")
-        rep["target"]["device_uuid"] = dev.get("uuid")
-        rep["target"]["device_name"] = dev.get("name")
-        rep["target"]["live_part_class"] = live_class
-
-    if invalid_targets:
-        for target_lcsc, reason in sorted(invalid_targets.items()):
-            warnings.append(f"Live EDA verification rejected candidate {target_lcsc}: {reason}")
-        kept = []
-        removed_source_lcscs: set[str] = set()
-        for rep in plan["planned_replacements"]:
-            t_lcsc = rep["target"]["lcsc"]
-            if t_lcsc in invalid_targets:
-                removed_source_lcscs.add(rep["source_lcsc"])
+        reason: str | None = None
+        if not dev or not dev.get("libraryUuid") or not dev.get("name"):
+            reason = "not_found_in_eda_lib_Device"
+        else:
+            live_other = dev.get("otherProperty") or {}
+            live_class = normalize_part_class(live_other.get("JLCPCB Part Class"))
+            if live_class not in allowed_classes:
+                reason = f"live_part_class_not_eligible:{live_class}"
             else:
-                kept.append(rep)
-        for rep in kept:
-            if rep["source_lcsc"] in removed_source_lcscs:
-                invalid_targets.setdefault(rep["target"]["lcsc"], "sibling_instance_failed_live_verification")
-        plan["planned_replacements"] = [
-            rep for rep in plan["planned_replacements"] if rep["source_lcsc"] not in removed_source_lcscs
-        ]
-        for dec in plan["decisions"]:
-            if dec.get("lcsc") in removed_source_lcscs and dec["status"] == "PLANNED_REPLACE":
-                t_lcsc = (dec.get("target") or {}).get("lcsc")
-                dec["status"] = "REJECTED_LIVE_VERIFY"
-                dec["reasons"].append(invalid_targets.get(str(t_lcsc), "live_verification_failed"))
-        for grp in plan["lcsc_groups"]:
-            if grp["source_lcsc"] in removed_source_lcscs:
-                grp["status"] = "REJECTED_LIVE_VERIFY"
+                live_spec = extract_resistor_spec_from_eda_props(live_other, dev)
+                ok, reasons = check_replacement_non_downgrade(rep["source_spec"], live_spec, policy)
+                if not ok:
+                    reason = f"live_spec_rejected:{';'.join(reasons)}"
+                else:
+                    rep["target"]["lib_verified"] = True
+                    rep["target"]["library_uuid"] = dev.get("libraryUuid")
+                    rep["target"]["device_uuid"] = dev.get("uuid")
+                    rep["target"]["device_name"] = dev.get("name")
+                    rep["target"]["live_part_class"] = live_class
+                    rep["target"]["part_class"] = live_class
+
+        if reason is not None:
+            invalid_by_source.setdefault(src_lcsc, reason)
+            wkey = (src_lcsc, target_lcsc)
+            if wkey not in warned_keys:
+                warned_keys.add(wkey)
+                warnings.append(
+                    f"Live EDA verification rejected {src_lcsc} -> {target_lcsc}: {reason}"
+                )
+
+    if not invalid_by_source:
+        return warnings
+
+    for dec in plan["decisions"]:
+        src = str(dec.get("lcsc") or "")
+        if src in invalid_by_source and dec["status"] == "PLANNED_REPLACE":
+            dec["status"] = "REJECTED_LIVE_VERIFY"
+            dec["reasons"].append(invalid_by_source[src])
+            dec["evidence"].append(f"EDA 实机库核验未通过：{invalid_by_source[src]}")
+    for grp in plan["lcsc_groups"]:
+        src = str(grp.get("source_lcsc") or "")
+        if src in invalid_by_source:
+            grp["status"] = "REJECTED_LIVE_VERIFY"
+            grp["eliminated"] = False
+            grp["net_feeder_fee_saved"] = 0.0
+            grp["note"] = f"EDA 实机库核验未通过：{invalid_by_source[src]}"
+
+    # Re-evaluate bundle net savings for any surviving PLANNED_ELIMINATE groups (e.g. under jlc_cn_standard
+    # when two extended reels only produced net savings by sharing a newly introduced target reel).
+    surviving_by_target: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    live_class_by_target: dict[str, str] = {}
+    for rep in plan["planned_replacements"]:
+        if str(rep["source_lcsc"]) not in invalid_by_source:
+            live_class_by_target[str(rep["target"]["lcsc"])] = str(rep["target"]["part_class"])
+    for grp in plan["lcsc_groups"]:
+        if grp.get("status") == "PLANNED_ELIMINATE" and grp.get("target_lcsc"):
+            surviving_by_target[str(grp["target_lcsc"])].append(grp)
+
+    demoted_no_savings: set[str] = set()
+    currency = resolved_profile.get("currency")
+    for target_lcsc, groups in sorted(surviving_by_target.items()):
+        t_class = live_class_by_target.get(target_lcsc, str(groups[0].get("target_part_class") or "basic"))
+        removed_fee = sum(float(g.get("source_feeder_fee") or 0.0) for g in groups)
+        already_present = target_already_on_board.get(target_lcsc, False)
+        added_fee = 0.0 if already_present else float(fee_for_part_class(resolved_profile, t_class) or 0.0)
+        bundle_net_saved = round(removed_fee - added_fee, 4)
+        if bundle_net_saved > 0.0:
+            share = round(bundle_net_saved / len(groups), 4)
+            for idx, grp in enumerate(groups):
+                grp["target_part_class"] = t_class
+                grp["net_feeder_fee_saved"] = (
+                    round(bundle_net_saved - share * (len(groups) - 1), 4) if idx == len(groups) - 1 else share
+                )
+        else:
+            joined = ", ".join(str(g["source_lcsc"]) for g in groups)
+            note = (
+                f"实机库核验剔除同目标其他扩展料后，消除 {joined} 可减 {removed_fee:g}，"
+                f"引入新料号 {target_lcsc}（{t_class}）需增加 {added_fee:g}，换料费净节省为 0，维持原样"
+            )
+            for grp in groups:
+                src = str(grp["source_lcsc"])
+                demoted_no_savings.add(src)
                 grp["eliminated"] = False
+                grp["status"] = "SKIPPED_NO_SAVINGS"
                 grp["net_feeder_fee_saved"] = 0.0
-        plan["warnings"].extend(warnings)
+                grp["note"] = note
+            for dec in plan["decisions"]:
+                if str(dec.get("lcsc") or "") in demoted_no_savings and dec["status"] == "PLANNED_REPLACE":
+                    dec["status"] = "SKIPPED_NO_SAVINGS"
+                    dec["reasons"].append("zero_feeder_fee_savings_after_live_verify")
+                    dec["evidence"].append(note)
+
+    dropped_sources = set(invalid_by_source) | demoted_no_savings
+    plan["planned_replacements"] = [
+        rep for rep in plan["planned_replacements"] if str(rep["source_lcsc"]) not in dropped_sources
+    ]
+
+    # Recompute exact summary counts and unique part totals after verification drops.
+    after_keys: set[str] = set()
+    for dec in plan["decisions"]:
+        if dec["status"] == "PLANNED_REPLACE" and dec.get("target"):
+            after_keys.add(str(dec["target"]["lcsc"]))
+        elif dec.get("lcsc"):
+            after_keys.add(str(dec["lcsc"]))
+        else:
+            after_keys.add(f"NO_LCSC::{dec.get('mfr') or ''}::{dec.get('value') or ''}::{dec.get('package') or ''}")
+
+    saved = round(sum(float(g.get("net_feeder_fee_saved") or 0.0) for g in plan["lcsc_groups"]), 4)
+    eliminated_cnt = sum(1 for g in plan["lcsc_groups"] if g.get("eliminated"))
+    summary = plan["summary"]
+    summary["planned_replacement_count"] = len(plan["planned_replacements"])
+    summary["eliminated_extended_unique_count"] = eliminated_cnt
+    summary["skipped_no_savings_group_count"] = sum(
+        1 for g in plan["lcsc_groups"] if g.get("status") == "SKIPPED_NO_SAVINGS"
+    )
+    summary["after_unique_part_count"] = len(after_keys)
+    summary["estimated_feeder_fee_saved"] = saved
+    summary["after_feeder_fee"] = round(float(summary["before_feeder_fee"]) - saved, 4)
+    if not plan["planned_replacements"] or saved <= 0.0:
+        summary["recommendation"] = "KEEP_ORIGINAL"
+        summary["recommendation_text"] = (
+            f"经 EDA 实机库核验剔除不合格候选后，当前无可节省换料费的替换项（{resolved_profile.get('profile_id')}），建议维持原样。"
+        )
+    else:
+        summary["recommendation"] = "APPLY_VARIANT"
+        summary["recommendation_text"] = (
+            f"经 EDA 实机库核验后，建议替换 {len(plan['planned_replacements'])} 颗电阻，消除 "
+            f"{eliminated_cnt} 种扩展库料号，预计节省换料费 {saved:g} {currency}。"
+        )
+    plan["warnings"].extend(warnings)
     return warnings
 
 
@@ -668,12 +734,24 @@ def create_plan(
                 m["reasons"].append(f"partial_elimination_blocked_by:{','.join(b['designator'] for b in blockers)}")
                 m["evidence"].append(rec["note"])
         else:
-            target = eligible[0]["target"]
-            assert target is not None
-            rec["target_lcsc"] = target["lcsc"]
-            rec["target_mfr"] = target.get("mfr")
-            rec["target_part_class"] = target.get("part_class")
-            fully_eligible_by_target[str(target["lcsc"])].append(src_lcsc)
+            unique_target_lcscs = sorted({str(m["target"]["lcsc"]) for m in eligible if m.get("target")})
+            if len(unique_target_lcscs) != 1:
+                rec["status"] = "PENDING_REVIEW"
+                rec["note"] = (
+                    f"同料号 {src_lcsc} 在不同位号上解析出多个不同目标候选（{', '.join(unique_target_lcscs)}），"
+                    "可能存在手动覆盖实例属性，已拦截转人工复核"
+                )
+                for m in eligible:
+                    m["status"] = "PENDING_REVIEW"
+                    m["reasons"].append("inconsistent_targets_within_same_lcsc_group")
+                    m["evidence"].append(rec["note"])
+            else:
+                target = eligible[0]["target"]
+                assert target is not None
+                rec["target_lcsc"] = target["lcsc"]
+                rec["target_mfr"] = target.get("mfr")
+                rec["target_part_class"] = target.get("part_class")
+                fully_eligible_by_target[str(target["lcsc"])].append(src_lcsc)
 
         group_records[src_lcsc] = rec
 
@@ -715,8 +793,9 @@ def create_plan(
                 for m in ext_groups[cid]:
                     m["status"] = "PLANNED_REPLACE"
         else:
+            joined_sources = ", ".join(src_lcscs)
             note = (
-                f"当前计费口径（{profile.get('profile_id')}）下消除 {src_lcsc} 可减 {removed_fee:g}，"
+                f"当前计费口径（{profile.get('profile_id')}）下消除 {joined_sources} 可减 {removed_fee:g}，"
                 f"但引入新料号 {target_lcsc}（{target_class}）需增加 {added_fee:g}，换料费净节省为 0，维持原样"
             )
             for cid in src_lcscs:
@@ -884,24 +963,15 @@ def verify_plan_targets_in_eda(
     src_path = project_path or (plan.get("project") or {}).get("source_path")
 
     with eda_session(cli_path, project_path=src_path, session_id=session_id, headless=headless) as (sid, _):
-        verified = invoke_js(cli_path, sid, _VERIFY_TARGETS_JS, args={"lcscIds": target_ids}, timeout_ms=45000)
-        if not isinstance(verified, dict):
-            raise EdaCliError(f"Unexpected target verification payload: {type(verified).__name__}")
+        verified = fetch_lib_devices(cli_path, sid, target_ids, timeout_ms=45000)
 
-    removed_warnings = _apply_verified_lib_devices(plan, verified, policy, allow_preferred=allow_preferred)
-    if removed_warnings:
-        saved = round(sum(float(g.get("net_feeder_fee_saved") or 0.0) for g in plan["lcsc_groups"]), 4)
-        plan["summary"]["planned_replacement_count"] = len(plan["planned_replacements"])
-        plan["summary"]["eliminated_extended_unique_count"] = sum(
-            1 for g in plan["lcsc_groups"] if g.get("eliminated")
-        )
-        plan["summary"]["estimated_feeder_fee_saved"] = saved
-        plan["summary"]["after_feeder_fee"] = round(float(plan["summary"]["before_feeder_fee"]) - saved, 4)
-        if not plan["planned_replacements"] or saved <= 0.0:
-            plan["summary"]["recommendation"] = "KEEP_ORIGINAL"
-            plan["summary"]["recommendation_text"] = (
-                f"经 EDA 实机库核验剔除不合格候选后，当前无可节省换料费的替换项（{profile.get('profile_id')}），建议维持原样。"
-            )
+    _apply_verified_lib_devices(
+        plan,
+        verified,
+        policy,
+        allow_preferred=allow_preferred,
+        profile=profile,
+    )
     plan["summary"]["targets_live_verified"] = True
     return plan
 

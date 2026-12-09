@@ -17,6 +17,7 @@ from .eda_bridge import (
     EdaCliError,
     compute_project_hashes,
     eda_session,
+    fetch_lib_devices,
     invoke_js,
     resolve_eprj3_path,
 )
@@ -370,7 +371,10 @@ for (const schName of touchedSchematics) {
     }
   }
   const saved = await eda.sch_Document.save();
-  savedSchematics.push({ schematicName: schName, saved: Boolean(saved) });
+  if (!saved) {
+    return { ok: false, error: `eda.sch_Document.save() returned false for ${schName}`, steps };
+  }
+  savedSchematics.push({ schematicName: schName, saved: true });
 }
 
 const syncedPcbs = [];
@@ -392,8 +396,11 @@ if (syncPcb && pcbList.length > 0) {
       return { ok: false, error: `pcb_Document.importChanges failed for ${pcb.name} from ${matchedSch.name}`, steps };
     }
     const saved = await eda.pcb_Document.save();
+    if (!saved) {
+      return { ok: false, error: `eda.pcb_Document.save() returned false for ${pcb.name}`, steps };
+    }
     await new Promise((resolve) => setTimeout(resolve, 600));
-    syncedPcbs.push({ pcbName: pcb.name, schematicName: matchedSch.name, imported: Boolean(imported), saved: Boolean(saved) });
+    syncedPcbs.push({ pcbName: pcb.name, schematicName: matchedSch.name, imported: true, saved: true });
   }
 }
 
@@ -414,30 +421,33 @@ return {
 };
 """
 
-_RESOLVE_TARGETS_JS = r"""
-const ids = (__CLI__.args && Array.isArray(__CLI__.args.lcscIds)) ? __CLI__.args.lcscIds : [];
-const out = {};
-for (let i = 0; i < ids.length; i += 40) {
-  const batch = ids.slice(i, i + 40);
-  const resp = await eda.lib_Device.getByLcscIds(batch);
-  const list = Array.isArray(resp) ? resp : (resp ? [resp] : []);
-  for (const dev of list) {
-    if (!dev || typeof dev !== 'object') continue;
-    const other = dev.otherProperty || {};
-    const cid = String(other['Supplier Part'] || '').trim().toUpperCase();
-    if (cid && !out[cid]) {
-      out[cid] = {
-        uuid: dev.uuid || null,
-        libraryUuid: dev.libraryUuid || null,
-        name: dev.name || null,
-        description: dev.description || '',
-        otherProperty: other,
-      };
-    }
-  }
-}
-return out;
-"""
+def _move_retry(src: Path, dst: Path, delays: tuple[float, ...] = (0.25, 0.5, 1.0)) -> None:
+    """Move a directory with short backoff retries for transient Windows file-handle locks."""
+    for attempt in range(len(delays) + 1):
+        try:
+            shutil.move(str(src), str(dst))
+            return
+        except OSError:
+            if attempt >= len(delays):
+                raise
+            time.sleep(delays[attempt])
+
+
+def _rmtree_retry(path: Path, delays: tuple[float, ...] = (0.25, 0.5, 1.0), ignore_errors: bool = False) -> None:
+    """Remove a directory tree with short backoff retries for transient Windows file-handle locks."""
+    if not path.exists():
+        return
+    for attempt in range(len(delays) + 1):
+        try:
+            shutil.rmtree(path)
+            return
+        except OSError:
+            if attempt >= len(delays):
+                if ignore_errors:
+                    shutil.rmtree(path, ignore_errors=True)
+                    return
+                raise
+            time.sleep(delays[attempt])
 
 
 def _is_overlapping_path(first: Path, second: Path) -> bool:
@@ -536,8 +546,10 @@ def compare_board_snapshots(
     *,
     coord_tol: float = 1e-3,
     angle_tol: float = 1e-3,
+    check_pcb_supplier: bool = True,
 ) -> dict[str, Any]:
     """Strictly compare pre-edit and close-reopen post-edit SCH/PCB snapshots."""
+    enforce_plan = planned_replacements is not None
     expected_by_sch: dict[str, dict[str, str]] = {}
     expected_all: dict[str, str] = {}
     for rep in planned_replacements or ():
@@ -613,7 +625,7 @@ def compare_board_snapshots(
                     "after_class": vb["part_class"],
                 }
                 bom_diff.append(entry)
-                if expected_map and expected_map.get(des) != vb["lcsc"]:
+                if enforce_plan and expected_map.get(des) != vb["lcsc"]:
                     unexpected_bom_changes.append({**entry, "expected_lcsc": expected_map.get(des)})
             elif des in expected_map and expected_map[des] != vb["lcsc"]:
                 missing_target_updates.append(
@@ -678,6 +690,7 @@ def compare_board_snapshots(
         b_comps = bp.get("components") or {}
         v_comps = vp.get("components") or {}
         placement_diffs: list[dict[str, Any]] = []
+        pcb_supplier_mismatches: list[dict[str, Any]] = []
         replaced_pcb_summary: list[dict[str, Any]] = []
 
         if set(b_comps) != set(v_comps):
@@ -702,6 +715,15 @@ def compare_board_snapshots(
                     }
                 )
             if des in expected_all:
+                after_sup = normalize_lcsc_id(vc.get("supplierId"))
+                if check_pcb_supplier and after_sup != expected_all[des]:
+                    pcb_supplier_mismatches.append(
+                        {
+                            "designator": des,
+                            "expected_lcsc": expected_all[des],
+                            "actual_lcsc": after_sup,
+                        }
+                    )
                 replaced_pcb_summary.append(
                     {
                         "designator": des,
@@ -713,7 +735,7 @@ def compare_board_snapshots(
                         "before_part_class": bc.get("partClass"),
                         "after_part_class": vc.get("partClass"),
                         "before_supplier_id": normalize_lcsc_id(bc.get("supplierId")),
-                        "after_supplier_id": normalize_lcsc_id(vc.get("supplierId")),
+                        "after_supplier_id": after_sup,
                     }
                 )
 
@@ -725,6 +747,10 @@ def compare_board_snapshots(
             failures.append(f"{pcb_name}: PCB DRC increased (delta={drc_total_delta:+d}, new_groups={len(new_drc)})")
         if placement_diffs:
             failures.append(f"{pcb_name}: placement/footprint diff on {[p['designator'] for p in placement_diffs]}")
+        if pcb_supplier_mismatches:
+            failures.append(
+                f"{pcb_name}: PCB SupplierId not updated on {[m['designator'] for m in pcb_supplier_mismatches]}"
+            )
 
         pcb_checks.append(
             {
@@ -740,9 +766,15 @@ def compare_board_snapshots(
                 "drc_delta": drc_total_delta,
                 "new_drc_items": new_drc,
                 "placement_diffs": placement_diffs,
+                "pcb_supplier_mismatches": pcb_supplier_mismatches,
                 "replaced_components": replaced_pcb_summary,
                 "pcb_equivalent": (
-                    line_delta == 0 and via_delta == 0 and not new_drc and drc_total_delta <= 0 and not placement_diffs
+                    line_delta == 0
+                    and via_delta == 0
+                    and not new_drc
+                    and drc_total_delta <= 0
+                    and not placement_diffs
+                    and not pcb_supplier_mismatches
                 ),
             }
         )
@@ -827,15 +859,7 @@ def apply_plan(
         ) as (sid, _):
             baseline_snapshot = invoke_js(cli_path, sid, CAPTURE_SNAPSHOT_JS, timeout_ms=timeout_ms)
             target_ids = sorted({str(r["target"]["lcsc"]).upper() for r in replacements})
-            live_devs = invoke_js(
-                cli_path,
-                sid,
-                _RESOLVE_TARGETS_JS,
-                args={"lcscIds": target_ids},
-                timeout_ms=45000,
-            )
-            if not isinstance(live_devs, dict):
-                raise EdaCliError("lib_Device.getByLcscIds returned non-object payload.")
+            live_devs = fetch_lib_devices(cli_path, sid, target_ids, timeout_ms=45000)
 
             js_payload_items: list[dict[str, Any]] = []
             for idx, rep in enumerate(replacements, start=1):
@@ -905,10 +929,24 @@ def apply_plan(
                 reuse_existing=False,
             ) as (verify_sid, _):
                 variant_snapshot = invoke_js(cli_path, verify_sid, CAPTURE_SNAPSHOT_JS, timeout_ms=timeout_ms)
-            verification = compare_board_snapshots(baseline_snapshot or {}, variant_snapshot, replacements)
+            verification = compare_board_snapshots(
+                baseline_snapshot or {},
+                variant_snapshot,
+                replacements,
+                check_pcb_supplier=sync_pcb,
+            )
             verification["changed_disk_files"] = changed_files
-            verification["sch_disk_updated"] = any(f.endswith(".esch2") for f in changed_files)
-            verification["pcb_disk_updated"] = any(f.endswith(".epcb2") for f in changed_files)
+            sch_updated = any(f.endswith(".esch2") for f in changed_files)
+            pcb_updated = any(f.endswith(".epcb2") for f in changed_files)
+            has_pcbs = bool((variant_snapshot or {}).get("pcbs"))
+            verification["sch_disk_updated"] = sch_updated
+            verification["pcb_disk_updated"] = pcb_updated
+            if not sch_updated:
+                verification["passed"] = False
+                verification["failures"].append("disk persistence check failed: no .esch2 file hash changed")
+            if sync_pcb and has_pcbs and not pcb_updated:
+                verification["passed"] = False
+                verification["failures"].append("disk persistence check failed: no .epcb2 file hash changed after importChanges")
             if not verification["passed"]:
                 raise EdaCliError(
                     "Close-reopen equivalence verification failed: " + "; ".join(verification["failures"])
@@ -918,15 +956,15 @@ def apply_plan(
         backup_old: Path | None = None
         if target_dir.exists():
             backup_old = target_dir.parent / f".olr_old_{target_dir.name}_{uuid.uuid4().hex[:8]}"
-            shutil.move(str(target_dir), str(backup_old))
+            _move_retry(target_dir, backup_old)
         try:
-            shutil.move(str(staging_dir), str(target_dir))
+            _move_retry(staging_dir, target_dir)
         except Exception:
             if backup_old and backup_old.exists() and not target_dir.exists():
-                shutil.move(str(backup_old), str(target_dir))
+                _move_retry(backup_old, target_dir)
             raise
         if backup_old and backup_old.exists():
-            shutil.rmtree(backup_old, ignore_errors=True)
+            _rmtree_retry(backup_old, ignore_errors=True)
 
         original_after = compute_project_hashes(src_dir)
         orig_changed = _diff_hashes(original_hashes, original_after)
@@ -973,7 +1011,7 @@ def apply_plan(
             if keep_failed_staging:
                 failed_staging_kept = str(staging_dir)
             else:
-                shutil.rmtree(staging_dir, ignore_errors=True)
+                _rmtree_retry(staging_dir, ignore_errors=True)
         original_after = compute_project_hashes(src_dir)
         orig_changed = _diff_hashes(original_hashes, original_after)
         return {
@@ -1036,7 +1074,8 @@ def verify_variant(
     with eda_session(cli_path, project_path=var_manifest, headless=headless, reuse_existing=False) as (sid2, _):
         variant = invoke_js(cli_path, sid2, CAPTURE_SNAPSHOT_JS, timeout_ms=timeout_ms)
 
-    comparison = compare_board_snapshots(baseline, variant, replacements)
+    expected_replacements = replacements if (plan is not None or manifest_check is not None) else None
+    comparison = compare_board_snapshots(baseline, variant, expected_replacements)
     comparison["changed_disk_files"] = _diff_hashes(src_hashes, var_hashes)
     if manifest_check and not manifest_check["original_sha256_unchanged"]:
         comparison["passed"] = False

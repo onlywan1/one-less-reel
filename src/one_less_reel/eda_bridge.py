@@ -533,3 +533,82 @@ def eda_session(
             "No alive JLCEDA Pro session found. Open a project in JLCEDA Pro or pass --project <path.eprj3>."
         )
     yield str(active["sessionId"]), False
+
+
+FETCH_LIB_DEVICES_JS_HELPER = r"""
+async function fetchLibDevicesWithRetry(lcscIds, chunkSize = 25, retryChunkSize = 5) {
+  const devices = {};
+  const errors = [];
+  const uniqueIds = Array.from(
+    new Set((Array.isArray(lcscIds) ? lcscIds : []).map((x) => String(x || '').trim().toUpperCase()).filter(Boolean))
+  ).sort();
+
+  function store(resp) {
+    const list = Array.isArray(resp) ? resp : (resp ? [resp] : []);
+    for (const dev of list) {
+      if (!dev || typeof dev !== 'object') continue;
+      const other = dev.otherProperty || {};
+      const cid = String(other['Supplier Part'] || '').trim().toUpperCase();
+      if (cid && !devices[cid]) {
+        devices[cid] = {
+          uuid: dev.uuid || null,
+          libraryUuid: dev.libraryUuid || null,
+          name: dev.name || null,
+          description: dev.description || '',
+          otherProperty: other,
+        };
+      }
+    }
+  }
+
+  for (let i = 0; i < uniqueIds.length; i += chunkSize) {
+    const batch = uniqueIds.slice(i, i + chunkSize);
+    try {
+      store(await eda.lib_Device.getByLcscIds(batch));
+    } catch (e) {
+      errors.push({ batch, error: String(e) });
+    }
+  }
+
+  const missing = uniqueIds.filter((cid) => !devices[cid]);
+  for (let i = 0; i < missing.length; i += retryChunkSize) {
+    const batch = missing.slice(i, i + retryChunkSize);
+    try {
+      store(await eda.lib_Device.getByLcscIds(batch));
+    } catch (e) {
+      errors.push({ batch, retry: true, error: String(e) });
+    }
+  }
+
+  return { devices, errors };
+}
+"""
+
+_FETCH_LIB_DEVICES_SNIPPET = (
+    FETCH_LIB_DEVICES_JS_HELPER
+    + "\nconst ids = (__CLI__.args && Array.isArray(__CLI__.args.lcscIds)) ? __CLI__.args.lcscIds : [];\n"
+    + "return await fetchLibDevicesWithRetry(ids);\n"
+)
+
+
+def fetch_lib_devices(
+    cli_path: str | Path,
+    session_id: str,
+    lcsc_ids: list[str] | set[str],
+    *,
+    timeout_ms: int = 45000,
+) -> dict[str, dict[str, Any]]:
+    """Fetch authoritative `eda.lib_Device` entries with chunking and a retry pass for missed IDs."""
+    normalized = sorted({str(x).strip().upper() for x in lcsc_ids if str(x).strip()})
+    if not normalized:
+        return {}
+    result = invoke_js(
+        cli_path,
+        session_id,
+        _FETCH_LIB_DEVICES_SNIPPET,
+        args={"lcscIds": normalized},
+        timeout_ms=timeout_ms,
+    )
+    if not isinstance(result, dict) or not isinstance(result.get("devices"), dict):
+        raise EdaCliError(f"Unexpected lib_Device fetch payload: {type(result).__name__}")
+    return result["devices"]

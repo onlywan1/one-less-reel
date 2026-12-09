@@ -301,6 +301,105 @@ class PlannerScenariosTests(unittest.TestCase):
         self.assertEqual(len(warnings), 1)
         self.assertEqual(plan["planned_replacements"], [])
 
+    def test_skipped_no_savings_note_references_own_lcsc_not_last_loop_item(self) -> None:
+        raw = _make_raw_scan(
+            {
+                "r1": _make_resistor_node("r1", "R1", "C22548", "RC0603FR-071KL", "1kΩ", "LED_A", "GND", voltage="75V"),
+                "u1": {
+                    "props": {
+                        "Designator": "U1",
+                        "Supplier Part": "C999999",
+                        "Manufacturer Part": "SOME_MCU",
+                        "JLCPCB Part Class": "Extended Part",
+                        "Add into BOM": "yes",
+                        "Convert to PCB": "yes",
+                        "Unique ID": "u1",
+                    },
+                    "pinInfoMap": {"1": {"number": "1", "name": "VDD", "net": "3V3"}},
+                },
+            }
+        )
+        plan = create_plan(build_scan_report(raw), profile_ref="jlc_cn_standard")
+        grp = next(g for g in plan["lcsc_groups"] if g["source_lcsc"] == "C22548")
+        self.assertEqual(grp["status"], "SKIPPED_NO_SAVINGS")
+        self.assertIn("C22548", grp["note"])
+        self.assertNotIn("C999999", grp["note"])
+
+    def test_lib_device_resistance_mismatch_flags_edited_value_without_changing_part(self) -> None:
+        props = {
+            "Supplier Part": "C22548",
+            "Manufacturer Part": "RC0603FR-071KL",
+            "Supplier Footprint": "0603",
+            "Value": "4.7kΩ",  # Schematic label edited without replacing the 1kΩ LCSC part!
+            "Tolerance": "±1%",
+            "Power(Watts)": "100mW",
+            "Voltage-Supply(Max)": "75V",
+            "JLCPCB Part Class": "Extended Part",
+        }
+        lib_dev = {
+            "name": "RC0603FR-071KL",
+            "description": "电阻类型:厚膜电阻;阻值:1kΩ;精度:±1%;功率:100mW;工作电压:75V;",
+            "otherProperty": {"Value": "1kΩ"},
+        }
+        spec = extract_resistor_spec_from_eda_props(props, lib_dev)
+        self.assertIsNone(spec["resistance_ohms"])
+        self.assertTrue(spec.get("parse_warnings"))
+
+    def test_inconsistent_instance_targets_within_same_lcsc_marked_pending_review(self) -> None:
+        raw = _make_raw_scan(
+            {
+                "r1": _make_resistor_node("r1", "R1", "C555555", "EXT_R", "1kΩ", "N1", "GND", voltage="50V"),
+                "r2": _make_resistor_node("r2", "R2", "C555555", "EXT_R", "10kΩ", "N2", "GND", voltage="50V"),
+            }
+        )
+        plan = create_plan(build_scan_report(raw), profile_ref="jlc_cn_economy")
+        grp = next(g for g in plan["lcsc_groups"] if g["source_lcsc"] == "C555555")
+        self.assertEqual(grp["status"], "PENDING_REVIEW")
+        self.assertEqual(plan["planned_replacements"], [])
+
+    def test_live_verify_recomputes_standard_bundle_savings_and_isolates_source_lcsc(self) -> None:
+        # Two extended 5.1kΩ resistors share target C23186 under jlc_cn_standard (16 -> 8 saves 8).
+        # Source C100001 requires 75V while C100002 only requires 50V. If live lib_Device reports 50V for C23186,
+        # C100001 fails voltage non-downgrade, leaving C100002 alone with 8 -> 8 = 0 savings (must demote!).
+        raw = _make_raw_scan(
+            {
+                "r1": _make_resistor_node("r1", "R1", "C100001", "EXT_75V", "5.1kΩ", "N1", "GND", voltage="75V"),
+                "r2": _make_resistor_node("r2", "R2", "C100002", "EXT_50V", "5.1kΩ", "N2", "GND", voltage="50V"),
+            }
+        )
+        plan = create_plan(build_scan_report(raw), profile_ref="jlc_cn_standard")
+        self.assertEqual(plan["summary"]["estimated_feeder_fee_saved"], 8.0)
+        self.assertEqual(plan["summary"]["after_unique_part_count"], 1)
+
+        _apply_verified_lib_devices(
+            plan,
+            {
+                "C23186": {
+                    "uuid": "d1",
+                    "libraryUuid": "l1",
+                    "name": "0603WAF5101T5E",
+                    "otherProperty": {
+                        "Supplier Part": "C23186",
+                        "Supplier Footprint": "0603",
+                        "Value": "5.1kΩ",
+                        "Tolerance": "±1%",
+                        "Power(Watts)": "100mW",
+                        "Voltage-Supply(Max)": "50V",
+                        "JLCPCB Part Class": "Basic Part",
+                    },
+                }
+            },
+            load_safety_policy(),
+            allow_preferred=True,
+        )
+        by_grp = {g["source_lcsc"]: g["status"] for g in plan["lcsc_groups"]}
+        self.assertEqual(by_grp["C100001"], "REJECTED_LIVE_VERIFY")
+        self.assertEqual(by_grp["C100002"], "SKIPPED_NO_SAVINGS")
+        self.assertEqual(plan["planned_replacements"], [])
+        self.assertEqual(plan["summary"]["estimated_feeder_fee_saved"], 0.0)
+        self.assertEqual(plan["summary"]["after_unique_part_count"], 2)
+        self.assertEqual(plan["summary"]["recommendation"], "KEEP_ORIGINAL")
+
 
 if __name__ == "__main__":
     unittest.main()

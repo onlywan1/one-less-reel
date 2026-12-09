@@ -11,6 +11,7 @@ from typing import Any
 
 from . import __version__
 from .eda_bridge import (
+    FETCH_LIB_DEVICES_JS_HELPER,
     EdaCliError,
     compute_project_hashes,
     count_disk_documents,
@@ -106,7 +107,7 @@ _POWER_RAIL_RE = re.compile(
     r"^(?:[+-]?\d+(?:[V.]\d+)?V|V\d+V\d*|V\d+(?:\.\d+)?)(?:_?(?:IN|OUT|SYS|BUS|BAT|DIG|ANA|IO))?$"
 )
 
-SCAN_JS = r"""
+SCAN_JS = FETCH_LIB_DEVICES_JS_HELPER + r"""
 const args = __CLI__.args || {};
 const restoreTab = args.restoreTab !== false;
 
@@ -241,42 +242,10 @@ try {
     });
   }
 
-  const libDevices = {};
-  const allLcsc = Array.from(lcscSet).sort();
-  function storeDevices(resp) {
-    const list = Array.isArray(resp) ? resp : (resp ? [resp] : []);
-    for (const dev of list) {
-      if (!dev || typeof dev !== 'object') continue;
-      const other = dev.otherProperty || {};
-      const cid = String(other['Supplier Part'] || '').trim().toUpperCase();
-      if (cid && !libDevices[cid]) {
-        libDevices[cid] = {
-          uuid: dev.uuid || null,
-          libraryUuid: dev.libraryUuid || null,
-          name: dev.name || null,
-          description: dev.description || '',
-          otherProperty: other,
-        };
-      }
-    }
-  }
-  const chunkSize = 25;
-  for (let i = 0; i < allLcsc.length; i += chunkSize) {
-    const batch = allLcsc.slice(i, i + chunkSize);
-    try {
-      storeDevices(await eda.lib_Device.getByLcscIds(batch));
-    } catch (e) {
-      libErrors.push({ batch, error: String(e) });
-    }
-  }
-  const missingLcsc = allLcsc.filter((cid) => !libDevices[cid]);
-  for (let i = 0; i < missingLcsc.length; i += 5) {
-    const batch = missingLcsc.slice(i, i + 5);
-    try {
-      storeDevices(await eda.lib_Device.getByLcscIds(batch));
-    } catch (e) {
-      libErrors.push({ batch, retry: true, error: String(e) });
-    }
+  const libFetch = await fetchLibDevicesWithRetry(Array.from(lcscSet));
+  const libDevices = libFetch.devices;
+  for (const err of libFetch.errors) {
+    libErrors.push(err);
   }
 
   return {

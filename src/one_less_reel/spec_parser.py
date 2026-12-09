@@ -386,12 +386,23 @@ def extract_resistor_spec_from_eda_props(
 
     resistance_raw = _first_attr(merged, ("Resistance", "阻值", "Value"))
     resistance_ohms = parse_resistance_ohms(resistance_raw)
-    desc_res = parse_resistance_ohms(_first_attr(kv_desc, ("阻值", "Resistance")))
     val_res = parse_resistance_ohms(merged.get("Value"))
-    if desc_res is not None and val_res is not None:
-        if abs(desc_res - val_res) / max(desc_res, val_res, 1e-12) > 1e-3:
-            resistance_ohms = None
-            warnings.append(f"resistance_mismatch: value={val_res} desc={desc_res}")
+    lib_val_res = (
+        parse_resistance_ohms(_first_attr({str(k): str(v) for k, v in lib_other.items() if v is not None}, ("Resistance", "阻值", "Value")))
+        if isinstance(lib_other, dict)
+        else None
+    )
+    ref_candidates = (
+        ("desc", parse_resistance_ohms(_first_attr(kv_desc, ("阻值", "Resistance")))),
+        ("lib_desc", parse_resistance_ohms(_first_attr(lib_kv_desc, ("阻值", "Resistance")))),
+        ("lib_value", lib_val_res),
+    )
+    if val_res is not None:
+        for label, ref_res in ref_candidates:
+            if ref_res is not None and abs(ref_res - val_res) / max(ref_res, val_res, 1e-12) > 1e-3:
+                resistance_ohms = None
+                warnings.append(f"resistance_mismatch: value={val_res} {label}={ref_res}")
+                break
 
     tolerance_fraction = parse_tolerance_fraction(
         _first_attr(merged, ("Tolerance", "精度", "公差"))
