@@ -1,0 +1,306 @@
+"""Unit tests for EasyEDA scan normalization, safety non-downgrade gate, and whole-order netting."""
+
+from __future__ import annotations
+
+import unittest
+from typing import Any
+
+from one_less_reel.planner import (
+    _apply_verified_lib_devices,
+    check_replacement_non_downgrade,
+    create_plan,
+    load_safety_policy,
+    render_plan_markdown,
+)
+from one_less_reel.scanner import build_scan_report, is_global_power_rail, render_scan_markdown
+from one_less_reel.spec_parser import extract_resistor_spec_from_eda_props, normalize_part_class
+
+
+def _make_resistor_node(
+    uid: str,
+    designator: str,
+    lcsc: str,
+    mfr: str,
+    value: str,
+    net1: str,
+    net2: str,
+    *,
+    pkg: str = "0603",
+    part_class: str = "Extended Part",
+    tolerance: str | None = "±1%",
+    power: str | None = "100mW",
+    voltage: str | None = "50V",
+    res_type: str = "厚膜电阻",
+    desc: str | None = None,
+    add_into_bom: str = "yes",
+) -> dict[str, Any]:
+    props: dict[str, Any] = {
+        "Designator": designator,
+        "Supplier Part": lcsc,
+        "Manufacturer Part": mfr,
+        "Supplier Footprint": pkg,
+        "FootprintName": f"R{pkg}",
+        "JLCPCB Part Class": part_class,
+        "Add into BOM": add_into_bom,
+        "Convert to PCB": "yes",
+        "PCB Layer": "TopLayer",
+        "Value": value,
+        "Name": "={Value}",
+        "Type": res_type,
+        "Unique ID": uid,
+    }
+    if tolerance is not None:
+        props["Tolerance"] = tolerance
+    if power is not None:
+        props["Power(Watts)"] = power
+    if voltage is not None:
+        props["Voltage-Supply(Max)"] = voltage
+    if desc is not None:
+        props["Description"] = desc
+    return {
+        "props": props,
+        "pinInfoMap": {
+            "1": {"number": "1", "name": "", "net": net1},
+            "2": {"number": "2", "name": "", "net": net2},
+        },
+    }
+
+
+def _make_raw_scan(components: dict[str, dict[str, Any]], lib_devices: dict[str, Any] | None = None) -> dict[str, Any]:
+    page_instances = [
+        {
+            "schematicName": "Schematic1",
+            "schematicUuid": "sch-1",
+            "pageName": "P1",
+            "pageUuid": "page-1",
+            "primitiveId": f"pid-{uid}",
+            "uniqueId": uid,
+            "designator": entry["props"]["Designator"],
+            "name": entry["props"].get("Name", "={Value}"),
+        }
+        for uid, entry in components.items()
+    ]
+    return {
+        "project": {"uuid": "proj-1", "friendlyName": "单元测试板"},
+        "pcbs": [{"uuid": "pcb-1", "name": "PCB1"}],
+        "schematics": [
+            {
+                "uuid": "sch-1",
+                "name": "Schematic1",
+                "pages": [{"uuid": "page-1", "name": "P1"}],
+                "pageInstances": page_instances,
+                "netlist": {"version": "2.0.0", "components": components},
+            }
+        ],
+        "libDevices": lib_devices or {},
+        "warnings": [],
+        "libErrors": [],
+    }
+
+
+class ScannerAndSpecHelpersTests(unittest.TestCase):
+    def test_is_global_power_rail(self) -> None:
+        for rail in ("GND", "AGND", "3V3", "+3.3V", "V3V3", "V5V0", "V5V", "VBUS", "12V_IN"):
+            self.assertTrue(is_global_power_rail(rail), rail)
+        for sig in ("VREF", "CC1", "FB", "LED1_A", "USB_DP", "12", ""):
+            self.assertFalse(is_global_power_rail(sig), sig)
+
+    def test_normalize_part_class_prefers_preferred_before_extended(self) -> None:
+        self.assertEqual(normalize_part_class("Basic Part"), "basic")
+        self.assertEqual(normalize_part_class("基础库"), "basic")
+        self.assertEqual(normalize_part_class("Preferred Extended Part"), "preferred")
+        self.assertEqual(normalize_part_class("优选合作器件"), "preferred")
+        self.assertEqual(normalize_part_class("Extended Part"), "extended")
+        self.assertEqual(normalize_part_class("扩展库"), "extended")
+        self.assertEqual(normalize_part_class(""), "unknown")
+        self.assertEqual(normalize_part_class(None), "unknown")
+
+    def test_extract_resistor_spec_from_chinese_description(self) -> None:
+        props = {
+            "Supplier Part": "C269716",
+            "Manufacturer Part": "RMC06035.1K1%N",
+            "Supplier Footprint": "0603",
+            "Value": "5.1kΩ",
+            "JLCPCB Part Class": "Extended Part",
+            "Description": "电阻类型:厚膜电阻;阻值:5.1kΩ;精度:±1%;功率:100mW;工作电压:50V;",
+        }
+        spec = extract_resistor_spec_from_eda_props(props)
+        self.assertEqual(spec["lcsc"], "C269716")
+        self.assertEqual(spec["package"], "0603")
+        self.assertEqual(spec["resistance_ohms"], 5100.0)
+        self.assertEqual(spec["tolerance_fraction"], 0.01)
+        self.assertEqual(spec["power_mw"], 100.0)
+        self.assertEqual(spec["voltage_v"], 50.0)
+        self.assertEqual(spec["part_class"], "extended")
+
+    def test_scan_uses_lib_device_class_over_stale_netlist_class(self) -> None:
+        raw = _make_raw_scan(
+            {
+                "gge1": _make_resistor_node("gge1", "R1", "C269716", "RMC06035.1K1%N", "5.1kΩ", "LED_A", "GND", part_class="Basic Part"),
+                "gge2": _make_resistor_node("gge2", "R2", "C23186", "0603WAF5101T5E", "5.1kΩ", "SIG", "GND", part_class="Basic Part", voltage="75V", add_into_bom="no"),
+            },
+            lib_devices={
+                "C269716": {"uuid": "u1", "libraryUuid": "lib1", "name": "RMC06035.1K1%N", "otherProperty": {"JLCPCB Part Class": "Extended Part"}},
+            },
+        )
+        scan = build_scan_report(raw)
+        self.assertEqual(scan["summary"]["bom_component_count"], 1)
+        self.assertEqual(scan["summary"]["excluded_from_bom_count"], 1)
+        self.assertEqual(scan["components"][0]["part_class"], "extended")
+        self.assertEqual(scan["summary"]["lib_class_mismatches"], ["R1"])
+        self.assertEqual(scan["pricing"]["estimated_feeder_fee_total"], 20.0)
+        self.assertIn("R1", render_scan_markdown(scan))
+
+
+class NonDowngradeGateTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.policy = load_safety_policy()
+        self.base = {
+            "lcsc": "C23186",
+            "package": "0603",
+            "resistance_ohms": 5100.0,
+            "tolerance_fraction": 0.01,
+            "power_mw": 100.0,
+            "voltage_v": 75.0,
+            "description": "Thick Film Resistor",
+        }
+
+    def test_voltage_downgrade_rejected_upgrade_allowed(self) -> None:
+        lower_v = {**self.base, "lcsc": "C269716", "voltage_v": 50.0}
+        ok_down, reasons_down = check_replacement_non_downgrade(self.base, lower_v, self.policy)
+        self.assertFalse(ok_down)
+        self.assertTrue(any(r.startswith("voltage_downgrade:") for r in reasons_down))
+
+        ok_up, reasons_up = check_replacement_non_downgrade(lower_v, self.base, self.policy)
+        self.assertTrue(ok_up, reasons_up)
+
+    def test_resistance_tolerance_power_and_missing_spec_rejections(self) -> None:
+        ok_r, r_reasons = check_replacement_non_downgrade(self.base, {**self.base, "lcsc": "C25804", "resistance_ohms": 10000.0}, self.policy)
+        self.assertFalse(ok_r)
+        self.assertTrue(any(r.startswith("resistance_mismatch:") for r in r_reasons))
+
+        ok_t, t_reasons = check_replacement_non_downgrade({**self.base, "tolerance_fraction": 0.005}, self.base, self.policy)
+        self.assertFalse(ok_t)
+        self.assertTrue(any(r.startswith("tolerance_downgrade:") for r in t_reasons))
+
+        ok_p, p_reasons = check_replacement_non_downgrade({**self.base, "power_mw": 125.0}, self.base, self.policy)
+        self.assertFalse(ok_p)
+        self.assertTrue(any(r.startswith("power_downgrade:") for r in p_reasons))
+
+        ok_m, m_reasons = check_replacement_non_downgrade(self.base, {**self.base, "voltage_v": None}, self.policy)
+        self.assertFalse(ok_m)
+        self.assertTrue(any("candidate_missing_required_spec:voltage_v" == r for r in m_reasons))
+
+
+class PlannerScenariosTests(unittest.TestCase):
+    def test_case_a_savable_extended_resistor(self) -> None:
+        raw = _make_raw_scan(
+            {
+                "gge1": _make_resistor_node("gge1", "R1", "C269716", "RMC06035.1K1%N", "5.1kΩ", "LED_K", "GND", voltage="50V"),
+                "gge2": _make_resistor_node("gge2", "R2", "C269716", "RMC06035.1K1%N", "5.1kΩ", "BTN_PU", "3V3", voltage="50V"),
+            }
+        )
+        scan = build_scan_report(raw, profile_ref="jlc_cn_economy")
+        plan = create_plan(scan, profile_ref="jlc_cn_economy")
+        self.assertEqual(plan["summary"]["recommendation"], "APPLY_VARIANT")
+        self.assertEqual(plan["summary"]["planned_replacement_count"], 2)
+        self.assertEqual(plan["summary"]["eliminated_extended_unique_count"], 1)
+        self.assertEqual(plan["summary"]["estimated_feeder_fee_saved"], 20.0)
+        self.assertEqual({r["target"]["lcsc"] for r in plan["planned_replacements"]}, {"C23186"})
+        self.assertIn("C23186", render_plan_markdown(plan))
+
+    def test_case_b_partial_lock_yields_zero_savings_and_keep_original(self) -> None:
+        raw = _make_raw_scan(
+            {
+                "gge1": _make_resistor_node("gge1", "R1", "C269716", "RMC06035.1K1%N", "5.1kΩ", "LED1", "GND"),
+                "gge2": _make_resistor_node("gge2", "R2", "C269716", "RMC06035.1K1%N", "5.1kΩ", "LED2", "GND"),
+                "gge3": _make_resistor_node("gge3", "R3", "C269716", "RMC06035.1K1%N", "5.1kΩ", "LED3", "GND"),
+            }
+        )
+        scan = build_scan_report(raw)
+        plan = create_plan(scan, locked_designators={"R3"})
+        self.assertEqual(plan["summary"]["recommendation"], "KEEP_ORIGINAL")
+        self.assertEqual(plan["summary"]["planned_replacement_count"], 0)
+        self.assertEqual(plan["summary"]["estimated_feeder_fee_saved"], 0.0)
+        self.assertEqual(plan["summary"]["skipped_partial_lock_group_count"], 1)
+        by_des = {d["designator"]: d["status"] for d in plan["decisions"]}
+        self.assertEqual(by_des, {"R1": "SKIPPED_PARTIAL_LOCK", "R2": "SKIPPED_PARTIAL_LOCK", "R3": "LOCKED_BY_USER"})
+
+    def test_standard_profile_skips_new_reel_but_allows_existing_reel_consolidation(self) -> None:
+        raw_new = _make_raw_scan(
+            {"gge1": _make_resistor_node("gge1", "R1", "C269716", "RMC06035.1K1%N", "5.1kΩ", "LED1", "GND")}
+        )
+        plan_std_new = create_plan(build_scan_report(raw_new), profile_ref="jlc_cn_standard")
+        self.assertEqual(plan_std_new["summary"]["recommendation"], "KEEP_ORIGINAL")
+        self.assertEqual(plan_std_new["summary"]["estimated_feeder_fee_saved"], 0.0)
+
+        raw_reuse = _make_raw_scan(
+            {
+                "gge1": _make_resistor_node("gge1", "R1", "C269716", "RMC06035.1K1%N", "5.1kΩ", "LED1", "GND"),
+                "gge2": _make_resistor_node("gge2", "R2", "C23186", "0603WAF5101T5E", "5.1kΩ", "LED2", "GND", part_class="Basic Part", voltage="75V"),
+            }
+        )
+        plan_std_reuse = create_plan(build_scan_report(raw_reuse), profile_ref="jlc_cn_standard")
+        self.assertEqual(plan_std_reuse["summary"]["recommendation"], "APPLY_VARIANT")
+        self.assertEqual(plan_std_reuse["summary"]["estimated_feeder_fee_saved"], 8.0)
+
+    def test_case_c_hard_locks_power_rail_isolation_keywords_missing_spec_and_llm_override_block(self) -> None:
+        ic_node = {
+            "props": {
+                "Designator": "U1",
+                "Supplier Part": "C99999",
+                "Manufacturer Part": "DEMO_BUCK",
+                "JLCPCB Part Class": "Basic Part",
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Unique ID": "u1",
+            },
+            "pinInfoMap": {
+                "1": {"number": "1", "name": "FB", "net": "NET_BUCK_NODE"},
+                "2": {"number": "2", "name": "SYNC", "net": "GND"},
+            },
+        }
+        raw = _make_raw_scan(
+            {
+                "u1": ic_node,
+                "r_cc": _make_resistor_node("r_cc", "R1", "C100001", "EXT_CC", "5.1kΩ", "CC1", "GND"),
+                "r_fb": _make_resistor_node("r_fb", "R2", "C100002", "EXT_FB", "5.1kΩ", "NET_BUCK_NODE", "GND"),
+                "r_ok": _make_resistor_node("r_ok", "R3", "C100003", "EXT_LED", "5.1kΩ", "LED_DRV", "GND"),
+                "r_kw": _make_resistor_node("r_kw", "R4", "C100004", "EXT_CS", "5.1kΩ", "NODE_A", "NODE_B", desc="合金采样电阻 AEC-Q200"),
+                "r_hv": _make_resistor_node("r_hv", "R5", "C100005", "EXT_HV", "5.1kΩ", "NODE_C", "NODE_D", voltage="200V"),
+                "r_ms": _make_resistor_node("r_ms", "R6", "C100006", "EXT_MISS", "5.1kΩ", "NODE_E", "NODE_F", voltage=None),
+            }
+        )
+        scan = build_scan_report(raw)
+        # Even if an LLM erroneously claims R2 (connected to U1.FB) is safe to swap, hard-lock MUST prevail.
+        plan = create_plan(
+            scan,
+            role_annotations={"R2": {"role": "pull_down", "lock_recommended": False}},
+        )
+        by_des = {d["designator"]: d for d in plan["decisions"]}
+        self.assertEqual(by_des["R1"]["status"], "REJECTED_SAFETY")
+        self.assertEqual(by_des["R2"]["status"], "REJECTED_SAFETY")
+        self.assertTrue(any("U1.FB" in r for r in by_des["R2"]["reasons"]))
+        # R3 shares GND with U1.SYNC strapped to GND, so it MUST NOT suffer a false-positive hard lock.
+        self.assertEqual(by_des["R3"]["status"], "PLANNED_REPLACE")
+        self.assertEqual(by_des["R4"]["status"], "REJECTED_SAFETY")
+        self.assertEqual(by_des["R5"]["status"], "NO_SAFE_CANDIDATE")
+        self.assertEqual(by_des["R6"]["status"], "PENDING_REVIEW")
+
+    def test_live_verification_rejects_reclassified_extended_target(self) -> None:
+        raw = _make_raw_scan(
+            {"gge1": _make_resistor_node("gge1", "R1", "C269716", "RMC06035.1K1%N", "5.1kΩ", "LED_K", "GND", voltage="50V")}
+        )
+        plan = create_plan(build_scan_report(raw))
+        warnings = _apply_verified_lib_devices(
+            plan,
+            {"C23186": {"uuid": "d1", "libraryUuid": "l1", "name": "0603WAF5101T5E", "otherProperty": {"JLCPCB Part Class": "Extended Part"}}},
+            load_safety_policy(),
+            allow_preferred=True,
+        )
+        self.assertEqual(len(warnings), 1)
+        self.assertEqual(plan["planned_replacements"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

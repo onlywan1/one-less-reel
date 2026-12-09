@@ -68,23 +68,30 @@ python -m pip install -e .
 # 1. 检测本机嘉立创 EDA CLI 桥接与当前会话
 one-less-reel doctor
 
-# 2. 更新/重建本地 0402/0603/0805 基础库与优选库电阻快照（需要联网）
+# 2. 只读扫描当前打开的工程或指定 .eprj3 目录，生成基线 JSON 与换料费估算
+one-less-reel scan <工程目录或.eprj3文件> --out scan.json --md scan.md
+
+# 3. 基于安全闸门与整单去重净收益生成换料方案（支持锁定特定位号与切换工艺口径）
+one-less-reel plan --scan scan.json --profile jlc_cn_economy --lock R4,R5 --out plan.json --md plan.md
+one-less-reel plan --scan scan.json --profile jlc_cn_standard
+
+# 4. 更新/重建本地 0402/0603/0805 基础库与优选库电阻快照（需要联网）
 python scripts/build_catalog_snapshot.py
 
-# 3. 查看已加载的规格解析与快照自测
+# 5. 运行规格解析、扫描归一化、安全闸门与快照自测
 python -m unittest discover -s tests -v
 ```
 
-*(后续里程碑 `scan` / `plan` / `apply` / `verify` / `rollback` 及 3+ 固定测试案例、多模型评测 Runner 将按 [ACCEPTANCE.md](./ACCEPTANCE.md) 持续迭代提交。)*
+*(后续里程碑 `apply` / `verify` / `rollback` 及 3+ 固定测试案例、多模型评测 Runner 将按 [ACCEPTANCE.md](./ACCEPTANCE.md) 持续迭代提交。)*
 
 ## 当前进度
 
 - [x] 项目初始化、范围边界与 [ACCEPTANCE.md](./ACCEPTANCE.md) 目标验收表
 - [x] `pricing/` 可配置换料费规则（`2026-12-09` 基线）与 `rules/safety_policy.yaml` 安全护栏
 - [x] `jlcsearch` 离线基础库/优选库电阻快照构建脚本与单位严格解析器（含单元自测）
-- [x] `eda_bridge.py` CLI 桥接基础层（Unicode 路径安全 + ASCII 临时 JS 写入 + `doctor`）
-- [ ] `one-less-reel scan`：读取 `.eprj3` 经器件库继承后的完整装机物料与规格解析
-- [ ] `one-less-reel plan`：高危引脚硬锁 + 不降级闸门 + 整单去重料号全消除净收益算账
+- [x] `eda_bridge.py` CLI 桥接基础层（Unicode 路径安全 + ASCII 临时 JS 写入 + 磁盘文档数就绪等待 + `doctor`）
+- [x] `one-less-reel scan`：读取 `.eprj3` 经器件库继承后的完整装机物料、网络对端引脚拓扑与换料费基线（支持 `--project` / `--session`）
+- [x] `one-less-reel plan`：高危引脚硬锁（隔离 `GND/3V3/V3V3` 等全局电源轨防误锁）+ 严格不降级闸门 + 整单去重料号全消除净收益算账 + `--verify-targets` 实机库核验
 - [ ] `one-less-reel apply` / `verify` / `rollback`：隔离副本原子替换与跨端无损复验
 - [ ] LLM 角色判读与约束解析层 + 轻量多模型统一评测 Runner
 - [ ] 固定测试案例集（`examples/`）、真实下单页前后报价核对与演示视频

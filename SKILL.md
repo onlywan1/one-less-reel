@@ -22,7 +22,9 @@ description: >-
 
 ```bash
 one-less-reel doctor
+one-less-reel scan [project.eprj3] --profile jlc_cn_economy --out scan.json --md scan.md
+one-less-reel plan --scan scan.json --profile jlc_cn_economy --boards 5 --lock R4,R5 --verify-targets --out plan.json --md plan.md
 python scripts/build_catalog_snapshot.py
 ```
 
-*(后续 `scan` / `plan` / `apply` / `verify` / `rollback` 命令上线后将同步补充详细参数与输出 Schema。)*
+*(后续 `apply` / `verify` / `rollback` 命令上线后将同步补充详细参数与输出 Schema。)*

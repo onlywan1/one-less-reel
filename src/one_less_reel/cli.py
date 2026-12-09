@@ -17,6 +17,8 @@ from .eda_bridge import (
     mode_query,
     session_list,
 )
+from .planner import create_plan, render_plan_markdown, verify_plan_targets_in_eda
+from .scanner import render_scan_markdown, scan_project
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _DEFAULT_CATALOG_REL = Path("catalog/resistors_basic_snapshot.json")
@@ -48,6 +50,30 @@ def _summarize_catalog(catalog_path: Path) -> dict[str, Any]:
         "counts_by_package": data.get("counts_by_package", {}),
         "counts_by_class": data.get("counts_by_class", {}),
     }
+
+
+def _require_cli(explicit: str | None) -> Path:
+    cli_path, _ = find_cli_executable(explicit)
+    if cli_path is None:
+        raise EdaCliError("未检测到本机嘉立创 EDA 专业版 CLI，请通过 --cli <路径> 或环境变量 LCEDA_PRO_CLI 指定。")
+    return cli_path
+
+
+def _write_text_file(path_str: str, content: str) -> Path:
+    out_path = Path(path_str).expanduser()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(content, encoding="utf-8")
+    return out_path
+
+
+def _split_csv_tokens(values: list[str] | None) -> list[str]:
+    tokens: list[str] = []
+    for item in values or ():
+        for part in str(item).replace("，", ",").split(","):
+            cleaned = part.strip()
+            if cleaned:
+                tokens.append(cleaned)
+    return tokens
 
 
 def _cmd_doctor(args: argparse.Namespace) -> int:
@@ -105,7 +131,7 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
             bridge = report["bridge"]
             status = "OK" if bridge.get("connected") else "FAIL"
             print(
-                f"[{status}] EDA bridge    : connected={bridge.get('connected')}, "
+                f"[{status}] EDA bridge     : connected={bridge.get('connected')}, "
                 f"version={bridge.get('bridgeVersion')}, endpoint={bridge.get('endpoint')}"
             )
         elif "bridge_error" in report:
@@ -135,9 +161,101 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     return 0 if report["ok"] else 1
 
 
+def _cmd_scan(args: argparse.Namespace) -> int:
+    try:
+        cli_path = _require_cli(args.cli)
+        report = scan_project(
+            cli_path,
+            project_path=args.project,
+            session_id=args.session,
+            profile_ref=args.profile,
+            headless=args.headless,
+            record_hashes=not args.no_hashes,
+        )
+    except (EdaCliError, FileNotFoundError, ValueError) as exc:
+        print(f"[ERROR] scan 失败：{exc}", file=sys.stderr)
+        return 1
+
+    json_text = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+    md_text = render_scan_markdown(report)
+    if args.out:
+        out_path = _write_text_file(args.out, json_text)
+        print(f"[OK] 已写入扫描 JSON：{out_path}", file=sys.stderr)
+    if args.md:
+        md_path = _write_text_file(args.md, md_text)
+        print(f"[OK] 已写入扫描报告：{md_path}", file=sys.stderr)
+
+    if args.json:
+        sys.stdout.write(json_text)
+    else:
+        sys.stdout.write(md_text)
+    return 0
+
+
+def _cmd_plan(args: argparse.Namespace) -> int:
+    try:
+        if args.scan:
+            scan_path = Path(args.scan).expanduser().resolve()
+            scan_report = json.loads(scan_path.read_text(encoding="utf-8"))
+        else:
+            cli_path = _require_cli(args.cli)
+            scan_report = scan_project(
+                cli_path,
+                project_path=args.project,
+                session_id=args.session,
+                profile_ref=args.profile or "jlc_cn_economy",
+                headless=args.headless,
+            )
+
+        role_annotations = None
+        if args.roles:
+            role_path = Path(args.roles).expanduser().resolve()
+            role_annotations = json.loads(role_path.read_text(encoding="utf-8"))
+
+        plan = create_plan(
+            scan_report,
+            profile_ref=args.profile,
+            policy_path=args.policy,
+            catalog_path=args.catalog,
+            board_qty=args.boards,
+            locked_designators=_split_csv_tokens(args.lock),
+            locked_lcscs=_split_csv_tokens(args.lock_lcsc),
+            allow_preferred=not args.no_preferred,
+            role_annotations=role_annotations,
+        )
+        if args.verify_targets:
+            cli_path = _require_cli(args.cli)
+            verify_plan_targets_in_eda(
+                cli_path,
+                plan,
+                policy_path=args.policy,
+                session_id=args.session,
+                project_path=args.project,
+                headless=args.headless,
+            )
+    except (EdaCliError, FileNotFoundError, ValueError, json.JSONDecodeError) as exc:
+        print(f"[ERROR] plan 失败：{exc}", file=sys.stderr)
+        return 1
+
+    json_text = json.dumps(plan, ensure_ascii=False, indent=2) + "\n"
+    md_text = render_plan_markdown(plan)
+    if args.out:
+        out_path = _write_text_file(args.out, json_text)
+        print(f"[OK] 已写入方案 JSON：{out_path}", file=sys.stderr)
+    if args.md:
+        md_path = _write_text_file(args.md, md_text)
+        print(f"[OK] 已写入方案报告：{md_path}", file=sys.stderr)
+
+    if args.json:
+        sys.stdout.write(json_text)
+    else:
+        sys.stdout.write(md_text)
+    return 0
+
+
 def _cmd_not_implemented(args: argparse.Namespace) -> int:
     print(
-        f"`one-less-reel {args.command}` 尚未实现，已在 ACCEPTANCE.md 中排期跟踪（当前已完成 Day-1 基础脚手架与 `doctor`）。",
+        f"`one-less-reel {args.command}` 尚未实现，已在 ACCEPTANCE.md 中排期跟踪（下一阶段 W4 交付）。",
         file=sys.stderr,
     )
     return 2
@@ -157,9 +275,39 @@ def build_parser() -> argparse.ArgumentParser:
     p_doctor.add_argument("--json", action="store_true", help="输出结构化 JSON")
     p_doctor.set_defaults(func=_cmd_doctor)
 
+    p_scan = sub.add_parser("scan", help="只读扫描 .eprj3 工程的装机 BOM、库继承属性与换料费基线")
+    p_scan.add_argument("project", nargs="?", help=".eprj3 清单文件或工程文件夹路径（省略时读取当前活动会话）")
+    p_scan.add_argument("--session", help="显式指定已打开的 EDA 会话 ID")
+    p_scan.add_argument("--profile", default="jlc_cn_economy", help="计费配置 ID 或 YAML 路径（默认 jlc_cn_economy）")
+    p_scan.add_argument("--out", help="将完整 JSON 扫描结果保存到文件")
+    p_scan.add_argument("--md", help="将 Markdown 基线报告保存到文件")
+    p_scan.add_argument("--json", action="store_true", help="标准输出改为 JSON")
+    p_scan.add_argument("--no-hashes", action="store_true", help="跳过计算原工程目录 SHA-256 清单")
+    p_scan.add_argument("--headless", action="store_true", help="以无头模式打开工程（默认可见窗口，稳定性更高）")
+    p_scan.add_argument("--cli", help="显式指定 lceda-pro.exe / easyeda-pro 路径")
+    p_scan.set_defaults(func=_cmd_scan)
+
+    p_plan = sub.add_parser("plan", help="结合安全闸门与整单去重净收益生成 SMT 换料方案")
+    p_plan.add_argument("project", nargs="?", help=".eprj3 清单文件或工程文件夹路径（若提供 --scan 则无需打开 EDA）")
+    p_plan.add_argument("--scan", help="直接读取 `one-less-reel scan --out` 导出的 JSON 文件")
+    p_plan.add_argument("--session", help="显式指定已打开的 EDA 会话 ID")
+    p_plan.add_argument("--profile", help="计费配置 ID 或 YAML 路径（如 jlc_cn_economy / jlc_cn_standard / jlcpcb_economy）")
+    p_plan.add_argument("--boards", type=int, default=5, help="打样贴片板数（默认 5）")
+    p_plan.add_argument("--lock", action="append", help="锁定禁止替换的位号，可重复或用逗号分隔（如 --lock R4,R5）")
+    p_plan.add_argument("--lock-lcsc", action="append", help="锁定禁止替换的立创编号，可重复或用逗号分隔")
+    p_plan.add_argument("--no-preferred", action="store_true", help="仅允许替换为基础库（Basic），不选优选合作库")
+    p_plan.add_argument("--policy", help="显式指定安全护栏 YAML 路径")
+    p_plan.add_argument("--catalog", help="显式指定离线电阻快照 JSON 路径")
+    p_plan.add_argument("--roles", help="可选：LLM 生成的电路角色标注 JSON 路径（仅可收紧锁定，不可覆盖硬锁）")
+    p_plan.add_argument("--verify-targets", action="store_true", help="调用本机 EDA lib_Device.getByLcscIds 实机核验目标料号")
+    p_plan.add_argument("--out", help="将完整方案 JSON 保存到文件")
+    p_plan.add_argument("--md", help="将 Markdown 决策报告保存到文件")
+    p_plan.add_argument("--json", action="store_true", help="标准输出改为 JSON")
+    p_plan.add_argument("--headless", action="store_true", help="以无头模式打开工程")
+    p_plan.add_argument("--cli", help="显式指定 lceda-pro.exe / easyeda-pro 路径")
+    p_plan.set_defaults(func=_cmd_plan)
+
     for name, help_text in (
-        ("scan", "扫描 .eprj3 工程的装机 BOM、库继承属性与换料费基线（待实现）"),
-        ("plan", "结合安全闸门与整单去重净收益生成换料方案（待实现）"),
         ("apply", "在独立 .eprj3 副本中执行批量替换并同步 PCB（待实现）"),
         ("verify", "关闭重开副本并执行 ERC/网表/PCB/DRC/BOM 无损复验（待实现）"),
         ("rollback", "清理失败或不需要的派生副本并核对原工程完整性（待实现）"),
