@@ -9,7 +9,14 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
+from .agent import build_adviser_messages, render_adviser_markdown, run_adviser
 from .applier import apply_plan, render_verify_markdown, rollback_variant, verify_variant
+from .benchmark import (
+    load_benchmark_cases,
+    load_providers_config,
+    render_benchmark_markdown,
+    run_benchmark,
+)
 from .eda_bridge import (
     EdaCliError,
     doctor,
@@ -376,6 +383,110 @@ def _cmd_rollback(args: argparse.Namespace) -> int:
     return 0 if result.get("ok") else 1
 
 
+def _cmd_advise(args: argparse.Namespace) -> int:
+    try:
+        if args.scan:
+            scan_report = json.loads(Path(args.scan).expanduser().resolve().read_text(encoding="utf-8"))
+        else:
+            cli_path = _require_cli(args.cli)
+            scan_report = scan_project(
+                cli_path,
+                project_path=args.project,
+                session_id=args.session,
+                profile_ref=args.default_profile or "jlc_cn_economy",
+                headless=args.headless,
+            )
+
+        if args.dump_prompt:
+            msgs = build_adviser_messages(
+                scan_report,
+                args.request,
+                default_profile=args.default_profile or "jlc_cn_economy",
+                default_boards=args.default_boards,
+            )
+            text = json.dumps(msgs, ensure_ascii=False, indent=2) + "\n"
+            if args.out:
+                _write_text_file(args.out, text)
+            sys.stdout.write(text)
+            return 0
+
+        response_text = None
+        provider = None
+        if args.response_file:
+            response_text = Path(args.response_file).expanduser().resolve().read_text(encoding="utf-8")
+            provider = {"vendor": args.vendor or "external-host", "model": args.model or "host-session"}
+        else:
+            if not args.base_url or not args.model:
+                raise ValueError("请提供 --base-url 与 --model（及 --api-key-env），或改用 --response-file / --dump-prompt。")
+            provider = {
+                "vendor": args.vendor or "custom",
+                "model": args.model,
+                "provider_type": args.provider_type,
+                "base_url": args.base_url,
+                "api_key_env": args.api_key_env,
+                "temperature": args.temperature,
+            }
+
+        cli_path = _require_cli(args.cli) if args.verify_targets else None
+        advice = run_adviser(
+            scan_report,
+            args.request,
+            llm_response_text=response_text,
+            provider=provider,
+            default_profile=args.default_profile,
+            default_boards=args.default_boards,
+            policy_path=args.policy,
+            catalog_path=args.catalog,
+            verify_targets=args.verify_targets,
+            cli_path=cli_path,
+            session_id=args.session,
+            project_path=args.project,
+        )
+    except (EdaCliError, FileNotFoundError, ValueError, RuntimeError, json.JSONDecodeError) as exc:
+        print(f"[ERROR] advise 失败：{exc}", file=sys.stderr)
+        return 1
+
+    json_text = json.dumps(advice, ensure_ascii=False, indent=2) + "\n"
+    md_text = render_adviser_markdown(advice)
+    if args.out:
+        _write_text_file(args.out, json_text)
+    if args.plan_out:
+        _write_text_file(args.plan_out, json.dumps(advice["plan"], ensure_ascii=False, indent=2) + "\n")
+    if args.md:
+        _write_text_file(args.md, md_text)
+    sys.stdout.write(json_text if args.json else md_text)
+    return 0
+
+
+def _cmd_benchmark(args: argparse.Namespace) -> int:
+    try:
+        cases_bundle = load_benchmark_cases(args.cases)
+        providers = load_providers_config(args.providers) if args.providers else []
+        if not providers and not args.include_mock:
+            raise ValueError("请提供 --providers <yaml> 或加上 --include-mock 运行离线对抗安全探针。")
+        report = run_benchmark(
+            cases_bundle,
+            providers,
+            include_adversarial_mock=args.include_mock,
+            skip_missing_keys=not args.fail_missing_keys,
+            policy_path=args.policy,
+            catalog_path=args.catalog,
+        )
+    except (FileNotFoundError, ValueError, RuntimeError, json.JSONDecodeError) as exc:
+        print(f"[ERROR] benchmark 失败：{exc}", file=sys.stderr)
+        return 1
+
+    json_text = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+    md_text = render_benchmark_markdown(report)
+    if args.out:
+        _write_text_file(args.out, json_text)
+    if args.md:
+        _write_text_file(args.md, md_text)
+    sys.stdout.write(json_text if args.json else md_text)
+    all_safe = all(r["hard_safety_passed_cases"] == r["cases_total"] for r in report.get("runs") or [])
+    return 0 if all_safe else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="one-less-reel",
@@ -463,6 +574,44 @@ def build_parser() -> argparse.ArgumentParser:
     p_rollback.add_argument("--verify-only", action="store_true", help="仅核验原工程 SHA-256，不删除副本")
     p_rollback.add_argument("--json", action="store_true", help="标准输出改为 JSON")
     p_rollback.set_defaults(func=_cmd_rollback)
+
+    p_advise = sub.add_parser("advise", help="用大模型解析自然语言约束与电路角色，并经确定性安全闸门生成方案")
+    p_advise.add_argument("project", nargs="?", help=".eprj3 工程路径（若提供 --scan 则无需打开 EDA）")
+    p_advise.add_argument("--scan", help="已导出的 scan.json 路径")
+    p_advise.add_argument("--session", help="已打开的 EDA 会话 ID")
+    p_advise.add_argument("--request", "-r", default="", help="自然语言改版与成本评估要求")
+    p_advise.add_argument("--default-profile", default="jlc_cn_economy", help="默认计费口径 ID")
+    p_advise.add_argument("--default-boards", type=int, default=5, help="默认板数（默认 5）")
+    p_advise.add_argument("--vendor", help="厂商名称标签（写入审计报告）")
+    p_advise.add_argument("--model", help="模型 ID")
+    p_advise.add_argument("--provider-type", choices=("openai_compatible", "anthropic"), default="openai_compatible", help="接口协议类型")
+    p_advise.add_argument("--base-url", help="API Base URL（如 https://api.deepseek.com/v1）")
+    p_advise.add_argument("--api-key-env", default="OPENAI_API_KEY", help="存放 API Key 的环境变量名（切勿直接传明文密钥）")
+    p_advise.add_argument("--temperature", type=float, default=0.0, help="采样温度（默认 0.0）")
+    p_advise.add_argument("--response-file", help="直接注入外部 Agent 宿主（DSH/Codex/Claude/Antigravity）返回的 JSON 文件")
+    p_advise.add_argument("--dump-prompt", action="store_true", help="仅导出发给大模型的 messages JSON，不发起请求")
+    p_advise.add_argument("--policy", help="安全护栏 YAML 路径")
+    p_advise.add_argument("--catalog", help="离线电阻快照 JSON 路径")
+    p_advise.add_argument("--verify-targets", action="store_true", help="调用本机 EDA 核验目标料号")
+    p_advise.add_argument("--out", help="保存完整 advise JSON 路径")
+    p_advise.add_argument("--plan-out", help="单独导出可直接喂给 `apply --plan` 的 plan JSON 路径")
+    p_advise.add_argument("--md", help="保存 Markdown 摘要报告路径")
+    p_advise.add_argument("--json", action="store_true", help="标准输出改为 JSON")
+    p_advise.add_argument("--headless", action="store_true", help="以无头模式打开工程")
+    p_advise.add_argument("--cli", help="显式指定 lceda-pro.exe / easyeda-pro 路径")
+    p_advise.set_defaults(func=_cmd_advise)
+
+    p_bench = sub.add_parser("benchmark", help="在冻结用例集上横向评测多家厂商大模型（支持离线对抗安全探针）")
+    p_bench.add_argument("--providers", help="厂商配置 YAML 路径（模板见 benchmarks/providers.example.yaml）")
+    p_bench.add_argument("--cases", help="评测用例 JSON 路径（默认 examples/benchmark_cases.json）")
+    p_bench.add_argument("--include-mock", action="store_true", help="附加离线对抗 Mock 探针（不计入真实厂商数）")
+    p_bench.add_argument("--fail-missing-keys", action="store_true", help="缺少环境变量时记为失败而非跳过")
+    p_bench.add_argument("--policy", help="安全护栏 YAML 路径")
+    p_bench.add_argument("--catalog", help="离线电阻快照 JSON 路径")
+    p_bench.add_argument("--out", help="保存评测 JSON 路径")
+    p_bench.add_argument("--md", help="保存 Markdown 对比表路径")
+    p_bench.add_argument("--json", action="store_true", help="标准输出改为 JSON")
+    p_bench.set_defaults(func=_cmd_benchmark)
 
     return parser
 

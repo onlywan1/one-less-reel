@@ -9,6 +9,7 @@ venv/
 .pytest_cache/
 .env
 .env.*
+benchmarks/providers.local.yaml
 tmp/
 .olr_work/
 *.bak

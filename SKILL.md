@@ -27,8 +27,12 @@ one-less-reel doctor
 # 2. 只读扫描基线 BOM 与网络拓扑
 one-less-reel scan <project.eprj3> --profile jlc_cn_economy --out scan.json --md scan.md
 
-# 3. 结合约束（--lock / --lock-lcsc / --profile / --boards / --roles）生成换料方案
-one-less-reel plan --scan scan.json --profile jlc_cn_economy --boards 5 --lock R4,R5 --verify-targets --out plan.json --md plan.md
+# 3. 结合自然语言约束与网表上下文生成方案（二选一）
+#    3a. 直接由宿主 Agent 按下方 JSON 格式写出 roles.json 后调用 plan
+one-less-reel plan --scan scan.json --profile jlc_cn_economy --boards 5 --lock R4,R5 --roles roles.json --verify-targets --out plan.json --md plan.md
+#    3b. 或把宿主完整 JSON 回复（含 constraints + roles）交给 advise 统一校验并审计硬锁纠偏
+one-less-reel advise --scan scan.json -r "按 10 块国内经济型评估，保留 R5" --dump-prompt
+one-less-reel advise --scan scan.json -r "按 10 块国内经济型评估，保留 R5" --response-file host_reply.json --plan-out plan.json --md advise.md
 
 # 4. 仅当 recommendation == APPLY_VARIANT 且用户确认后，在独立副本执行替换并关闭重开复验
 one-less-reel apply <project.eprj3> --plan plan.json --out-dir <project_lowcost> --report apply.json --md verify.md

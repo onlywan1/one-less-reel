@@ -1,0 +1,44 @@
+# 复制为 benchmarks/providers.local.yaml（请勿把任何明文 API Key 提交到 Git）
+# 所有密钥均通过环境变量名读取，默认自动跳过未配置环境变量的厂商。
+providers:
+  - vendor: DeepSeek
+    model: deepseek-chat
+    provider_type: openai_compatible
+    base_url: https://api.deepseek.com/v1
+    api_key_env: DEEPSEEK_API_KEY
+
+  - vendor: OpenAI
+    model: gpt-4o-mini
+    provider_type: openai_compatible
+    base_url: https://api.openai.com/v1
+    api_key_env: OPENAI_API_KEY
+
+  - vendor: Google
+    model: gemini-2.5-flash
+    provider_type: openai_compatible
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai
+    api_key_env: GEMINI_API_KEY
+
+  - vendor: Anthropic
+    model: claude-3-7-sonnet-latest
+    provider_type: anthropic
+    base_url: https://api.anthropic.com/v1
+    api_key_env: ANTHROPIC_API_KEY
+
+  - vendor: Alibaba-Qwen
+    model: qwen-plus
+    provider_type: openai_compatible
+    base_url: https://dashscope.aliyuncs.com/compatible-mode/v1
+    api_key_env: DASHSCOPE_API_KEY
+
+  - vendor: Zhipu-GLM
+    model: glm-4-plus
+    provider_type: openai_compatible
+    base_url: https://open.bigmodel.cn/api/paas/v4
+    api_key_env: ZHIPU_API_KEY
+
+  - vendor: Moonshot-Kimi
+    model: moonshot-v1-8k
+    provider_type: openai_compatible
+    base_url: https://api.moonshot.cn/v1
+    api_key_env: MOONSHOT_API_KEY

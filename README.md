@@ -82,26 +82,39 @@ one-less-reel apply <工程目录或.eprj3文件> --plan plan.json --out-dir <�
 one-less-reel verify <原工程目录> <派生副本目录> --plan plan.json
 one-less-reel rollback <派生副本目录>
 
-# 6. 更新/重建本地 0402/0603/0805 基础库与优选库电阻快照（需要联网）
+# 6. 用大模型解析自然语言约束与网表电路角色，并经确定性安全闸门出方案
+#    支持任意 OpenAI 兼容接口（--provider-type openai_compatible）与原生 Anthropic 接口
+one-less-reel advise --scan scan.json -r "按 10 块国内经济型评估，保留 R5，普通电阻换基础库" `
+  --vendor DeepSeek --model deepseek-chat --base-url https://api.deepseek.com/v1 --api-key-env DEEPSEEK_API_KEY `
+  --plan-out plan.json --md advise.md
+
+#    无 API Key 时也可导出提示词或直接注入宿主 Agent（DSH/Codex/Claude Code/Antigravity）返回的 JSON
+one-less-reel advise --scan scan.json -r "按 10 块国内经济型评估" --dump-prompt
+one-less-reel advise --scan scan.json --response-file host_reply.json --plan-out plan.json
+
+# 7. 在冻结用例集（examples/benchmark_cases.json）上横向跑多厂商模型（先复制 benchmarks/providers.example.yaml）
+one-less-reel benchmark --providers benchmarks/providers.example.yaml --include-mock
+
+# 8. 更新/重建本地 0402/0603/0805 基础库与优选库电阻快照（需要联网）
 python scripts/build_catalog_snapshot.py
 
-# 7. 运行规格解析、扫描归一化、安全闸门、复验对比与快照自测
+# 9. 运行全套单元与回归自测
 python -m unittest discover -s tests -v
 ```
 
-*(后续里程碑 LLM 角色判读层、3+ 固定测试案例集、多模型统一评测 Runner 与真实下单页报价核对将按 [ACCEPTANCE.md](./ACCEPTANCE.md) 持续迭代提交。)*
+*(注：后续还将继续补充真实厂商实测日志 `benchmarks/`、真实开源板下单页同条件前后报价截图与演示视频；详见 [ACCEPTANCE.md](./ACCEPTANCE.md)。)*
 
 ## 当前进度
 
-- [x] 项目初始化、范围边界与 [ACCEPTANCE.md](./ACCEPTANCE.md) 目标验收表
+- [x] 项目初始化、范围边界与 [ACCEPTANCE.md](./ACCEPTANCE.md) 目标验收表（与立项申报编号 `G1–G6` 对齐）
 - [x] `pricing/` 可配置换料费规则（`2026-12-09` 基线）与 `rules/safety_policy.yaml` 安全护栏
 - [x] `jlcsearch` 离线基础库/优选库电阻快照构建脚本与单位严格解析器（含单元自测）
-- [x] `eda_bridge.py` CLI 桥接基础层（Unicode 路径安全 + ASCII 临时 JS 写入 + 磁盘文档数就绪等待 + `doctor`）
-- [x] `one-less-reel scan`：读取 `.eprj3` 经器件库继承后的完整装机物料、网络对端引脚拓扑与换料费基线（支持 `--project` / `--session`）
+- [x] `eda_bridge.py` CLI 桥接基础层（Unicode 路径安全 + ASCII 临时 JS/隔离只读副本 + 清单 `profile.sheets` 就绪等待 + 共享分批重试 `fetch_lib_devices` + `doctor`）
+- [x] `one-less-reel scan`：通过隔离只读副本读取 `.eprj3` 经器件库继承后的完整装机物料、网络对端引脚拓扑与换料费基线（支持 `--project` / `--session`）
 - [x] `one-less-reel plan`：高危引脚硬锁（隔离 `GND/3V3/V3V3/VCC_SYS` 等全局电源轨防误锁）+ 严格不降级闸门 + 整单去重料号全消除净收益算账 + `--verify-targets` 实机库核验
 - [x] `one-less-reel apply` / `verify` / `rollback`：临时 staging 隔离副本原子替换、`={Value}` 模板保护、PCB `importChanges` 同步、关闭重开跨端无损复验、故障注入中止（`--inject-failure-at`）与 manifest 校验回滚
-- [ ] LLM 角色判读与约束解析层 + 轻量多模型统一评测 Runner
-- [ ] 固定测试案例集（`examples/`）、真实下单页前后报价核对与演示视频
+- [x] `one-less-reel advise` / `benchmark`：LLM 自然语言约束解析与网表电路角色判读层（兼容 OpenAI 协议、原生 Anthropic 与外部宿主 `--response-file` 注入，含硬锁纠偏审计）+ 冻结用例集 `examples/benchmark_cases.json` 与轻量多厂商评测 Runner
+- [ ] 多厂商真实模型 API/宿主实测记录（`benchmarks/`）、真实工程下单页前后报价核对截图与演示视频
 
 ## 开源协议
 
