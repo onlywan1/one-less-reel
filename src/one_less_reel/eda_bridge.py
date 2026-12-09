@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
 import json
 import os
 import shutil
 import subprocess
 import tempfile
 import uuid
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -320,3 +323,213 @@ def invoke_js(
             snippet_path.unlink(missing_ok=True)
         except OSError:
             pass
+
+
+def resolve_eprj3_path(path: str | Path) -> tuple[Path, Path]:
+    """Resolve either an .eprj3 manifest file or its containing folder to (project_dir, eprj3_file)."""
+    target = Path(path).expanduser().resolve()
+    if target.is_file():
+        if target.suffix.lower() != ".eprj3":
+            raise EdaCliError(f"Expected an .eprj3 project file or directory, got: {target}")
+        return target.parent, target
+    if target.is_dir():
+        manifests = sorted(target.glob("*.eprj3"))
+        if len(manifests) == 1:
+            return target, manifests[0]
+        if len(manifests) == 0:
+            raise EdaCliError(f"No .eprj3 manifest file found inside directory: {target}")
+        raise EdaCliError(
+            f"Multiple .eprj3 files found inside {target}; pass the explicit .eprj3 file path."
+        )
+    raise EdaCliError(f"Project path does not exist: {target}")
+
+
+def compute_project_hashes(project_dir: str | Path) -> dict[str, str]:
+    """Return sorted POSIX-relative file path -> SHA-256 hex digest for every file under project_dir."""
+    root = Path(project_dir).expanduser().resolve()
+    if not root.is_dir():
+        raise EdaCliError(f"Project directory does not exist: {root}")
+    hashes: dict[str, str] = {}
+    for file_path in sorted(p for p in root.rglob("*") if p.is_file()):
+        rel = file_path.relative_to(root).as_posix()
+        digest = hashlib.sha256()
+        with file_path.open("rb") as fh:
+            for chunk in iter(lambda: fh.read(65536), b""):
+                digest.update(chunk)
+        hashes[rel] = digest.hexdigest()
+    return hashes
+
+
+def count_disk_documents(project_dir: str | Path) -> tuple[int, int]:
+    """Return (esch2_page_count, epcb2_count) stored on disk inside an .eprj3 project directory."""
+    root = Path(project_dir).expanduser().resolve()
+    sch_dir = root / "sch"
+    pcb_dir = root / "pcb"
+    sch_pages = len(list(sch_dir.rglob("*.esch2"))) if sch_dir.is_dir() else 0
+    pcbs = len(list(pcb_dir.rglob("*.epcb2"))) if pcb_dir.is_dir() else 0
+    return sch_pages, pcbs
+
+
+def wait_for_project_ready(
+    cli_path: str | Path,
+    session_id: str,
+    *,
+    expected_sch_pages: int = 0,
+    expected_pcbs: int = 0,
+    timeout_s: float = 45.0,
+) -> dict[str, Any]:
+    """Wait until a freshly opened EDA session finishes loading its project tree and pages."""
+    code = r"""
+    const args = __CLI__.args || {};
+    const budgetMs = args.timeoutMs || 45000;
+    const minPages = args.expectedSchPages || 0;
+    const minPcbs = args.expectedPcbs || 0;
+    const deadline = Date.now() + budgetMs;
+    let lastState = null;
+    while (Date.now() < deadline) {
+      try {
+        const proj = await eda.dmt_Project.getCurrentProjectInfo();
+        if (proj && proj.uuid) {
+          const schs = (await eda.dmt_Schematic.getAllSchematicsInfo()) || [];
+          const pcbs = (await eda.dmt_Pcb.getAllPcbsInfo()) || [];
+          const pageCount = Array.isArray(schs)
+            ? schs.reduce((sum, s) => sum + (Array.isArray(s && s.page) ? s.page.length : 0), 0)
+            : 0;
+          const pcbCount = Array.isArray(pcbs) ? pcbs.length : 0;
+          lastState = { uuid: proj.uuid, schematicCount: schs.length, pageCount, pcbCount };
+          if (pageCount >= minPages && pcbCount >= minPcbs && (minPages > 0 || minPcbs > 0 || Array.isArray(schs))) {
+            return {
+              uuid: proj.uuid,
+              friendlyName: proj.friendlyName || proj.name || null,
+              schematicCount: schs.length,
+              pageCount,
+              pcbCount,
+            };
+          }
+        }
+      } catch (e) {
+        lastState = { error: String(e) };
+      }
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    }
+    throw new Error(
+      `Project did not finish loading within ${budgetMs}ms (expected pages>=${minPages}, pcbs>=${minPcbs}, last=${JSON.stringify(lastState)})`
+    );
+    """
+    result = invoke_js(
+        cli_path,
+        session_id,
+        code,
+        args={
+            "timeoutMs": int(timeout_s * 1000),
+            "expectedSchPages": int(expected_sch_pages),
+            "expectedPcbs": int(expected_pcbs),
+        },
+        timeout_ms=int((timeout_s + 10.0) * 1000),
+    )
+    if not isinstance(result, dict) or not result.get("uuid"):
+        raise EdaCliError(f"Project failed to report ready metadata: {result}")
+    return result
+
+
+def open_project(
+    cli_path: str | Path,
+    eprj3_file: str | Path,
+    headless: bool = False,
+    timeout_s: float = 90.0,
+    wait_ready: bool = True,
+) -> str:
+    """Open an .eprj3 project via the desktop CLI and return its sessionId."""
+    project_dir, manifest = resolve_eprj3_path(eprj3_file)
+    expected_pages, expected_pcbs = count_disk_documents(project_dir)
+    path_str = manifest.as_posix()
+    cli_args = ["open", "--path", path_str, "--headless", "true" if headless else "false"]
+    value = _require_ok(run_cli(cli_path, cli_args, timeout_s=timeout_s), "open")
+    if isinstance(value, dict) and value.get("sessionId"):
+        sid = str(value["sessionId"])
+    elif isinstance(value, str) and value:
+        sid = value
+    else:
+        raise EdaCliError(f"Unexpected `open` return payload: {json.dumps(value, ensure_ascii=False)}")
+    if wait_ready:
+        try:
+            wait_for_project_ready(
+                cli_path,
+                sid,
+                expected_sch_pages=expected_pages,
+                expected_pcbs=expected_pcbs,
+                timeout_s=min(45.0, timeout_s),
+            )
+        except Exception:
+            try:
+                close_session(cli_path, sid, destroy=True)
+            except EdaCliError:
+                pass
+            raise
+    return sid
+
+
+def close_session(
+    cli_path: str | Path,
+    session_id: str,
+    destroy: bool = True,
+    timeout_s: float = 30.0,
+) -> None:
+    """Close a CLI-owned session (pass destroy=True to reclaim visible renderer windows)."""
+    cli_args = [
+        "session",
+        "close",
+        "--session",
+        str(session_id),
+        "--destroy",
+        "true" if destroy else "false",
+    ]
+    _require_ok(run_cli(cli_path, cli_args, timeout_s=timeout_s), "session close")
+
+
+def _same_path(left: str | None, right: Path) -> bool:
+    if not left:
+        return False
+    try:
+        return os.path.normcase(str(Path(left).resolve())) == os.path.normcase(str(right.resolve()))
+    except OSError:
+        return False
+
+
+@contextlib.contextmanager
+def eda_session(
+    cli_path: str | Path,
+    *,
+    project_path: str | Path | None = None,
+    session_id: str | None = None,
+    headless: bool = False,
+    reuse_existing: bool = True,
+) -> Iterator[tuple[str, bool]]:
+    """Yield (session_id, owned_by_cli). Never closes sessions not opened by this context manager."""
+    if session_id:
+        yield str(session_id), False
+        return
+
+    if project_path is not None:
+        _, eprj3_file = resolve_eprj3_path(project_path)
+        if reuse_existing:
+            for existing in get_alive_sessions(cli_path):
+                if _same_path(existing.get("path"), eprj3_file):
+                    yield str(existing["sessionId"]), False
+                    return
+        opened_id = open_project(cli_path, eprj3_file, headless=headless)
+        try:
+            yield opened_id, True
+        finally:
+            try:
+                close_session(cli_path, opened_id, destroy=True)
+            except EdaCliError:
+                pass
+        return
+
+    active = get_active_user_session(cli_path)
+    if not active or not active.get("sessionId"):
+        raise EdaCliError(
+            "No alive JLCEDA Pro session found. Open a project in JLCEDA Pro or pass --project <path.eprj3>."
+        )
+    yield str(active["sessionId"]), False

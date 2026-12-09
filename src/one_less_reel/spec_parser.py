@@ -261,7 +261,8 @@ def _extract_voltage_from_description(description: str) -> float | None:
     return min(valid)
 
 
-def _normalize_lcsc_id(raw: str | int | None) -> str | None:
+def normalize_lcsc_id(raw: str | int | None) -> str | None:
+    """Normalize an LCSC supplier part identifier to uppercase 'C<digits>'."""
     if isinstance(raw, bool) or raw is None:
         return None
     if isinstance(raw, int):
@@ -272,6 +273,198 @@ def _normalize_lcsc_id(raw: str | int | None) -> str | None:
     if re.fullmatch(r"\d+", text):
         return f"C{int(text)}"
     return None
+
+
+def _normalize_lcsc_id(raw: str | int | None) -> str | None:
+    return normalize_lcsc_id(raw)
+
+
+def normalize_part_class(raw: str | None) -> str:
+    """Map JLC / JLCPCB part class labels to 'basic' | 'preferred' | 'extended' | 'unknown'.
+
+    Checks 'preferred' / '优选' before 'extended' so labels like 'Preferred Extended Part'
+    are never misclassified as fee-bearing standard extended parts.
+    """
+    if not isinstance(raw, str):
+        return "unknown"
+    text = raw.strip().lower()
+    if not text:
+        return "unknown"
+    if "preferred" in text or "优选" in text or "promotional" in text:
+        return "preferred"
+    if "basic" in text or "基础" in text:
+        return "basic"
+    if "extended" in text or "扩展" in text:
+        return "extended"
+    return "unknown"
+
+
+def parse_kv_description(description: str | None) -> dict[str, str]:
+    """Parse semicolon-delimited Chinese/English LCSC description strings into a key/value map."""
+    if not isinstance(description, str) or not description.strip():
+        return {}
+    result: dict[str, str] = {}
+    for segment in re.split(r"[;；\n]+", description):
+        segment = segment.strip()
+        if not segment:
+            continue
+        match = re.match(r"^([^:：]{1,40})\s*[:：]\s*(.+)$", segment)
+        if match:
+            key, val = match.group(1).strip(), match.group(2).strip()
+            if key and val and key not in result:
+                result[key] = val
+    return result
+
+
+def classify_component_as_resistor(
+    designator: str | None,
+    props: dict[str, Any],
+    lib_device: dict[str, Any] | None = None,
+) -> bool:
+    """Heuristically identify whether a placed BOM part is in the resistor family.
+
+    Safety filtering (arrays, potentiometers, current-sense, NTC/PTC, varistors, etc.)
+    is enforced afterward by `planner.py` using `rules/safety_policy.yaml` so every
+    rejected resistor carries an explicit audit reason instead of silently vanishing.
+    """
+    lib_other = (lib_device or {}).get("otherProperty") or {}
+    text_blob = " ".join(
+        str(v)
+        for v in (
+            props.get("Type"),
+            props.get("LCSC Part Name"),
+            props.get("Description"),
+            lib_other.get("Type"),
+            lib_other.get("LCSC Part Name"),
+            (lib_device or {}).get("description"),
+        )
+        if v
+    ).lower()
+    if any(tok in text_blob for tok in ("resistor", "电阻", "排阻", "varistor", "压敏", "热敏", "thermistor", "potentiometer", "电位器")):
+        return True
+    des = (designator or "").strip().upper()
+    if re.match(r"^R(?:N|P)?\d+", des):
+        # Avoid treating ferrite beads / connectors / relays accidentally prefixed with R only when text clearly disagrees.
+        if any(tok in text_blob for tok in ("capacitor", "电容", "inductor", "电感", "relay", "继电器", "diode", "二极管", "mosfet", "crystal", "晶振")):
+            return False
+        return True
+    return False
+
+
+def extract_resistor_spec_from_eda_props(
+    props: dict[str, Any],
+    lib_device: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Extract normalized resistor specifications strictly from EasyEDA resolved props + lib_Device."""
+    lib_other = (lib_device or {}).get("otherProperty") or {}
+    merged: dict[str, str] = {}
+    for source in (lib_other, props):
+        if isinstance(source, dict):
+            for k, v in source.items():
+                if v is not None and str(v).strip() != "":
+                    merged[str(k).strip()] = str(v).strip()
+
+    description = merged.get("Description") or str((lib_device or {}).get("description") or "").strip()
+    kv_desc = parse_kv_description(description)
+    lib_kv_desc = parse_kv_description(str((lib_device or {}).get("description") or ""))
+    for k, v in (*kv_desc.items(), *lib_kv_desc.items()):
+        merged.setdefault(k, v)
+
+    warnings: list[str] = []
+
+    lcsc = normalize_lcsc_id(
+        _first_attr(merged, ("Supplier Part", "LCSC Part", "LCSC", "SupplierId"))
+    )
+    mfr = _first_attr(merged, ("Manufacturer Part", "MPN", "DeviceName")) or (
+        str((lib_device or {}).get("name") or "").strip() or None
+    )
+
+    package = (
+        normalize_package(_first_attr(merged, ("Supplier Footprint", "Package", "Case/Package")))
+        or normalize_package(_first_attr(merged, ("FootprintName", "Footprint")))
+    )
+
+    resistance_raw = _first_attr(merged, ("Resistance", "阻值", "Value"))
+    resistance_ohms = parse_resistance_ohms(resistance_raw)
+    desc_res = parse_resistance_ohms(_first_attr(kv_desc, ("阻值", "Resistance")))
+    val_res = parse_resistance_ohms(merged.get("Value"))
+    if desc_res is not None and val_res is not None:
+        if abs(desc_res - val_res) / max(desc_res, val_res, 1e-12) > 1e-3:
+            resistance_ohms = None
+            warnings.append(f"resistance_mismatch: value={val_res} desc={desc_res}")
+
+    tolerance_fraction = parse_tolerance_fraction(
+        _first_attr(merged, ("Tolerance", "精度", "公差"))
+    )
+
+    power_attr = parse_power_mw(
+        _first_attr(merged, ("Power(Watts)", "Power (Watts)", "Power", "Rated Power", "功率", "额定功率"))
+    )
+    power_desc = _extract_power_from_description(description)
+    if power_attr is not None and power_desc is not None:
+        if abs(power_attr - power_desc) / max(power_attr, power_desc) > 0.02:
+            power_mw = None
+            warnings.append(f"power_mismatch: attr={power_attr}mW desc={power_desc}mW")
+        else:
+            power_mw = power_attr
+    else:
+        power_mw = power_attr if power_attr is not None else power_desc
+
+    working_v = parse_voltage_v(
+        _first_attr(
+            merged,
+            (
+                "Voltage-Supply(Max)",
+                "Voltage - Max",
+                "Voltage(Max)",
+                "Voltage Rating",
+                "Max Working Voltage",
+                "Working Voltage",
+                "Rated Voltage",
+                "工作电压",
+                "最大工作电压",
+                "额定电压",
+                "耐压",
+            ),
+        )
+    )
+    overload_v = parse_voltage_v(
+        _first_attr(merged, ("Overload Voltage (Max)", "Max Overload Voltage", "最大过载电压", "过载电压"))
+    )
+    desc_v = _extract_voltage_from_description(description)
+    if working_v is not None and overload_v is not None:
+        voltage_v = min(working_v, overload_v)
+    elif working_v is not None:
+        voltage_v = working_v
+    elif desc_v is not None:
+        voltage_v = desc_v
+    elif overload_v is not None:
+        voltage_v = overload_v
+    else:
+        voltage_v = None
+
+    part_class_raw = _first_attr(
+        lib_other if isinstance(lib_other, dict) else {},
+        ("JLCPCB Part Class",),
+    ) or _first_attr(merged, ("JLCPCB Part Class",))
+
+    record: dict[str, Any] = {
+        "lcsc": lcsc,
+        "mfr": mfr,
+        "package": package,
+        "resistance_ohms": resistance_ohms,
+        "tolerance_fraction": tolerance_fraction,
+        "power_mw": power_mw,
+        "voltage_v": voltage_v,
+        "overload_voltage_v": overload_v,
+        "tempco": _first_attr(merged, ("Temperature Coefficient", "温度系数")),
+        "resistor_type": _first_attr(merged, ("Type", "电阻类型")),
+        "part_class": normalize_part_class(part_class_raw),
+        "description": description,
+    }
+    if warnings:
+        record["parse_warnings"] = warnings
+    return record
 
 
 def _decode_attributes(raw: Any) -> dict[str, str]:
