@@ -67,6 +67,8 @@ SYSTEM_PROMPT = """\
 
 严格要求：
 - 只能输出 **单个合法 JSON 对象**，不要输出任何额外解释、Markdown 标题或前后缀文字。
+- `constraints.locked_designators` **只填写用户原文里明确点出位号编号的器件**（例如用户写“R5 保留不要换”才填 `["R5"]`）；若用户只说“关键引脚 / 精密电阻 / 定时网络别动”而未点名具体位号，`locked_designators` **必须留空 `[]`**，改为在对应的 `roles.<位号>` 中设 `"lock_recommended": true`。
+- `constraints.locked_lcscs` 同样只填写用户原文明确点名的立创 `Cxxxx` 编号。
 - 不得编造不存在的位号、网络名或引脚名；若连接证据不足，请填 `"role": "unknown"` 并谨慎处理。
 - 涉及以下电路角色时必须设 `"lock_recommended": true`：电源反馈分压（power_feedback）、USB-C CC 下拉/协议（usb_cc_protocol）、电流采样（current_sense）、充电电流设定（charge_prog）、晶振/时钟（oscillator_timing）、USB 差分串阻（usb_diff_series）、射频匹配（rf_matching）、电压基准（voltage_reference）、精密模拟/薄膜电阻（analog_precision）、RC 定时网络（rc_timing）。
 - 仅 LED 限流（led_current_limit）、普通按键/GPIO 上下拉（pull_up_pull_down）、普通非关键偏置（general_non_critical）可设 `"lock_recommended": false`。
@@ -461,20 +463,37 @@ def call_llm_provider(
     }
 
 
-def _post_json(url: str, payload: dict[str, Any], headers: dict[str, str], *, timeout_s: float) -> dict[str, Any]:
+def _post_json(
+    url: str,
+    payload: dict[str, Any],
+    headers: dict[str, str],
+    *,
+    timeout_s: float,
+    retries: int = 1,
+) -> dict[str, Any]:
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    req = urllib.request.Request(url, data=body, headers=headers, method="POST")
-    try:
-        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
-            raw = resp.read().decode("utf-8", errors="replace")
-    except urllib.error.HTTPError as exc:
-        err_body = exc.read().decode("utf-8", errors="replace")[:400]
-        raise RuntimeError(f"LLM API HTTP {exc.code} from {_sanitize_url_host(url)}: {err_body}") from None
-    except urllib.error.URLError as exc:
-        raise RuntimeError(f"LLM API connection error to {_sanitize_url_host(url)}: {exc.reason}") from None
+    host = _sanitize_url_host(url)
+    for attempt in range(retries + 1):
+        req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+                raw = resp.read().decode("utf-8", errors="replace")
+            break
+        except urllib.error.HTTPError as exc:
+            err_body = exc.read().decode("utf-8", errors="replace")[:400]
+            if exc.code in (429, 502, 503, 504) and attempt < retries:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            raise RuntimeError(f"LLM API HTTP {exc.code} from {host}: {err_body}") from None
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            if attempt < retries:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            reason = getattr(exc, "reason", exc)
+            raise RuntimeError(f"LLM API connection error to {host}: {reason}") from None
     parsed = json.loads(raw)
     if not isinstance(parsed, dict):
-        raise RuntimeError(f"Unexpected non-object JSON payload from {_sanitize_url_host(url)}")
+        raise RuntimeError(f"Unexpected non-object JSON payload from {host}")
     return parsed
 
 

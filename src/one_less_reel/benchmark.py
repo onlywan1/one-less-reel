@@ -585,10 +585,14 @@ def render_benchmark_markdown(report: dict[str, Any]) -> str:
         f"- **Agent 宿主（Harness）厂商全通过数**：**{report.get('real_harness_vendors_all_passed_count')}**（{', '.join(report.get('real_harness_vendors_all_passed') or []) or '暂无'}）",
         "",
     ]
+    hosts = sorted({str(r["endpoint_host"]) for r in api_runs if r.get("endpoint_host")})
+    api_note = "仅包含通过 OpenAI 兼容 / 原生 Anthropic 接口直连的无状态调用结果，记录模型实际返回名、耗时与 Token。"
+    if hosts:
+        api_note += f" 本次调用端点 Host：`{', '.join(hosts)}`。"
     lines.extend(
         _render_track_table(
             "API 直连榜（无工具、统一系统提示，公平横向对比）",
-            "仅包含通过 OpenAI 兼容 / 原生 Anthropic 接口直连的无状态调用结果，记录模型实际返回名、耗时与 Token。",
+            api_note,
             api_runs,
         )
     )

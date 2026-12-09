@@ -676,14 +676,8 @@ def create_plan(
             decisions.append(decision)
             continue
 
-        if role_info and role_info.get("lock_recommended") is True:
-            decision["status"] = "LOCKED_BY_ROLE"
-            decision["reasons"].append(f"role_locked:{role_info.get('role') or 'critical'}")
-            reason_text = role_info.get("reason") or "大模型结合网表上下文判定为关键电路角色"
-            decision["evidence"].append(str(reason_text))
-            decisions.append(decision)
-            continue
-
+        # Evaluate deterministic candidate non-downgrade gate before soft LLM role lock so physics-based
+        # rejections (e.g. 200V -> 75V voltage downgrade) always retain deterministic evidence.
         best, rejects = _select_best_candidate(
             spec,
             catalog_items,
@@ -705,6 +699,14 @@ def create_plan(
                 decision["evidence"].append(
                     f"离线快照（{catalog.get('snapshot_date')}）中无 {pkg} {_format_ohms(spec.get('resistance_ohms'))} 的可用基础/优选候选"
                 )
+            decisions.append(decision)
+            continue
+
+        if role_info and role_info.get("lock_recommended") is True:
+            decision["status"] = "LOCKED_BY_ROLE"
+            decision["reasons"].append(f"role_locked:{role_info.get('role') or 'critical'}")
+            reason_text = role_info.get("reason") or "大模型结合网表上下文判定为关键电路角色"
+            decision["evidence"].append(str(reason_text))
             decisions.append(decision)
             continue
 
