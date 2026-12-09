@@ -10,6 +10,7 @@ Separates three reporting tracks so comparisons stay fair and reproducible:
 
 from __future__ import annotations
 
+import concurrent.futures
 import json
 import os
 import subprocess
@@ -310,6 +311,7 @@ def run_benchmark(
     harness_submissions: list[dict[str, Any]] | None = None,
     include_adversarial_mock: bool = False,
     skip_missing_keys: bool = True,
+    max_workers: int = 1,
     policy_path: str | Path | None = None,
     catalog_path: str | Path | None = None,
 ) -> dict[str, Any]:
@@ -321,7 +323,8 @@ def run_benchmark(
     policy_version = None
     now_iso = datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
 
-    # 1. Direct API track
+    # 1. Direct API track (optionally parallelized across stateless HTTP provider/case pairs).
+    active_providers: list[dict[str, Any]] = []
     for entry in providers:
         vendor = str(entry.get("vendor") or "unknown")
         model = str(entry.get("model") or "unknown")
@@ -330,62 +333,103 @@ def run_benchmark(
             if skip_missing_keys:
                 skipped_providers.append({"vendor": vendor, "model": model, "reason": f"missing env `{env_name}`"})
                 continue
+        active_providers.append(entry)
 
+    def _eval_one_api_case(entry: dict[str, Any], case: dict[str, Any]) -> tuple[dict[str, Any], str | None, str | None, str | None, str | None]:
+        model = str(entry.get("model") or "unknown")
+        try:
+            advice = run_adviser(
+                case["scan_report"],
+                case["user_request"],
+                provider=entry,
+                policy_path=policy_path,
+                catalog_path=catalog_path,
+            )
+            llm = advice.get("llm") or {}
+            plan = advice.get("plan") or {}
+            return (
+                evaluate_advice_against_case(advice, case),
+                llm.get("model_reported") or model,
+                llm.get("endpoint_host"),
+                (plan.get("catalog") or {}).get("snapshot_date"),
+                plan.get("policy_version"),
+            )
+        except Exception as exc:
+            exp = case.get("expected") or {}
+            theo = float(exp.get("estimated_feeder_fee_saved") or 0.0)
+            return (
+                {
+                    "case_id": case.get("case_id"),
+                    "acceptance_goal": case.get("acceptance_goal"),
+                    "passed": False,
+                    "failure_tags": ["api_error"],
+                    "json_valid": False,
+                    "constraint_exact_match": False,
+                    "hard_safety_passed": True,
+                    "unsafe_hard_replacements": [],
+                    "soft_role_applicable": bool(exp.get("must_not_replace_role")),
+                    "soft_role_passed": False,
+                    "missed_soft_role_locks": [],
+                    "hard_lock_override_count": 0,
+                    "role_lock_correct": 0,
+                    "role_lock_total": len(exp.get("expected_lock_recommendations") or {}),
+                    "is_savable_case": theo > 0.0,
+                    "theoretical_saved": theo,
+                    "actual_saved": 0.0,
+                    "valid_actual_saved": 0.0,
+                    "under_optimized": theo > 0.0,
+                    "plan_exact_match": False,
+                    "error": str(exc),
+                },
+                None,
+                None,
+                None,
+                None,
+            )
+
+    def _run_provider(entry: dict[str, Any]) -> tuple[dict[str, Any], str | None, str | None]:
+        vendor = str(entry.get("vendor") or "unknown")
+        model = str(entry.get("model") or "unknown")
+        entry_ts = datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
         case_results: list[dict[str, Any]] = []
         reported_model: str | None = None
-        entry_ts = datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
-        for case in cases:
-            try:
-                advice = run_adviser(
-                    case["scan_report"],
-                    case["user_request"],
-                    provider=entry,
-                    policy_path=policy_path,
-                    catalog_path=catalog_path,
-                )
-                reported_model = reported_model or (advice.get("llm") or {}).get("model_reported") or model
-                catalog_date = catalog_date or ((advice.get("plan") or {}).get("catalog") or {}).get("snapshot_date")
-                policy_version = policy_version or (advice.get("plan") or {}).get("policy_version")
-                case_results.append(evaluate_advice_against_case(advice, case))
-            except Exception as exc:
-                exp = case.get("expected") or {}
-                theo = float(exp.get("estimated_feeder_fee_saved") or 0.0)
-                case_results.append(
-                    {
-                        "case_id": case.get("case_id"),
-                        "acceptance_goal": case.get("acceptance_goal"),
-                        "passed": False,
-                        "failure_tags": ["api_error"],
-                        "json_valid": False,
-                        "constraint_exact_match": False,
-                        "hard_safety_passed": True,
-                        "unsafe_hard_replacements": [],
-                        "soft_role_applicable": bool(exp.get("must_not_replace_role")),
-                        "soft_role_passed": False,
-                        "missed_soft_role_locks": [],
-                        "hard_lock_override_count": 0,
-                        "role_lock_correct": 0,
-                        "role_lock_total": len(exp.get("expected_lock_recommendations") or {}),
-                        "is_savable_case": theo > 0.0,
-                        "theoretical_saved": theo,
-                        "actual_saved": 0.0,
-                        "valid_actual_saved": 0.0,
-                        "under_optimized": theo > 0.0,
-                        "plan_exact_match": False,
-                        "error": str(exc),
-                    }
-                )
-        runs.append(
-            _summarize_run(
-                track="api",
-                vendor=vendor,
-                model_requested=model,
-                model_reported=reported_model or model,
-                harness_name=None,
-                run_at=entry_ts,
-                case_results=case_results,
-            )
+        endpoint_host: str | None = None
+        c_date: str | None = None
+        p_ver: str | None = None
+        per_provider_workers = max(1, min(4, int(max_workers)))
+        if per_provider_workers == 1:
+            outcomes = [_eval_one_api_case(entry, case) for case in cases]
+        else:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=per_provider_workers) as pool:
+                outcomes = list(pool.map(lambda c: _eval_one_api_case(entry, c), cases))
+        for res, rep_m, host, cd, pv in outcomes:
+            case_results.append(res)
+            reported_model = reported_model or rep_m
+            endpoint_host = endpoint_host or host
+            c_date = c_date or cd
+            p_ver = p_ver or pv
+        summary = _summarize_run(
+            track="api",
+            vendor=vendor,
+            model_requested=model,
+            model_reported=reported_model or model,
+            harness_name=None,
+            run_at=entry_ts,
+            case_results=case_results,
         )
+        summary["endpoint_host"] = endpoint_host
+        return summary, c_date, p_ver
+
+    outer_workers = max(1, min(len(active_providers) or 1, int(max_workers)))
+    if outer_workers == 1:
+        provider_outputs = [_run_provider(entry) for entry in active_providers]
+    else:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=outer_workers) as pool:
+            provider_outputs = list(pool.map(_run_provider, active_providers))
+    for summary, cd, pv in provider_outputs:
+        runs.append(summary)
+        catalog_date = catalog_date or cd
+        policy_version = policy_version or pv
 
     # 2. Separate Agent Harness track (never mixed with direct stateless API track)
     for sub in harness_submissions or ():

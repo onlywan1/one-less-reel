@@ -356,9 +356,9 @@ def call_llm_provider(
     messages: list[dict[str, str]],
     api_key: str,
     provider_type: str = "openai_compatible",
-    temperature: float = 0.0,
+    temperature: float | None = 0.0,
     timeout_s: float = 90.0,
-    max_tokens: int = 2048,
+    max_tokens: int = 4096,
     extra_headers: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Call an OpenAI-compatible or native Anthropic Messages endpoint using Python stdlib only."""
@@ -379,11 +379,19 @@ def call_llm_provider(
         payload: dict[str, Any] = {
             "model": model,
             "max_tokens": int(max_tokens),
-            "temperature": float(temperature),
             "system": system_text,
             "messages": user_msgs,
         }
-        data = _post_json(url, payload, headers, timeout_s=timeout_s)
+        if temperature is not None:
+            payload["temperature"] = float(temperature)
+        try:
+            data = _post_json(url, payload, headers, timeout_s=timeout_s)
+        except RuntimeError as exc:
+            if "HTTP 400" in str(exc) and "temperature" in payload:
+                payload = {k: v for k, v in payload.items() if k != "temperature"}
+                data = _post_json(url, payload, headers, timeout_s=timeout_s)
+            else:
+                raise
         content_blocks = data.get("content") or []
         text = "\n".join(str(b.get("text") or "") for b in content_blocks if isinstance(b, dict) and b.get("type") == "text")
         return {
@@ -399,29 +407,51 @@ def call_llm_provider(
         url = f"{url}/chat/completions"
     headers["Authorization"] = f"Bearer {api_key}"
 
-    base_payload: dict[str, Any] = {
+    payload = {
         "model": model,
         "messages": messages,
-        "temperature": float(temperature),
         "max_tokens": int(max_tokens),
         "response_format": {"type": "json_object"},
     }
-    try:
-        data = _post_json(url, base_payload, headers, timeout_s=timeout_s)
-    except RuntimeError as exc:
-        if "HTTP 400" in str(exc):
-            fallback_payload = {k: v for k, v in base_payload.items() if k != "response_format"}
-            data = _post_json(url, fallback_payload, headers, timeout_s=timeout_s)
-        else:
-            raise
+    if temperature is not None:
+        payload["temperature"] = float(temperature)
+
+    # Gracefully drop optional `response_format` and/or `temperature` when a model rejects
+    # non-default values (observed live on Claude 5 Haiku and several reasoning endpoints).
+    data: dict[str, Any] | None = None
+    for _ in range(3):
+        try:
+            data = _post_json(url, payload, headers, timeout_s=timeout_s)
+            break
+        except RuntimeError as exc:
+            err_lower = str(exc).lower()
+            if "http 400" not in err_lower:
+                raise
+            changed = False
+            if "temperature" in payload and "temperature" in err_lower:
+                payload = {k: v for k, v in payload.items() if k != "temperature"}
+                changed = True
+            if "response_format" in payload and (not changed or "response_format" in err_lower or "json" in err_lower):
+                payload = {k: v for k, v in payload.items() if k != "response_format"}
+                changed = True
+            if not changed and "temperature" in payload:
+                payload = {k: v for k, v in payload.items() if k != "temperature"}
+                changed = True
+            if not changed:
+                raise
+    assert data is not None
 
     choices = data.get("choices") or []
-    msg = choices[0].get("message") if choices and isinstance(choices[0], dict) else {}
-    content = (msg or {}).get("content")
+    choice0 = choices[0] if choices and isinstance(choices[0], dict) else {}
+    msg = choice0.get("message") if isinstance(choice0.get("message"), dict) else {}
+    content = msg.get("content")
     if isinstance(content, list):
         text = "\n".join(str(part.get("text") or "") for part in content if isinstance(part, dict))
     else:
         text = str(content or "")
+    if not text.strip() and msg.get("reasoning_content"):
+        # Some thinking endpoints return empty content if max_tokens is consumed by reasoning_content.
+        text = str(msg.get("reasoning_content") or "")
     return {
         "text": text,
         "model_reported": data.get("model") or model,
@@ -504,9 +534,9 @@ def run_adviser(
             messages=messages,
             api_key=api_key,
             provider_type=str(provider.get("provider_type") or "openai_compatible"),
-            temperature=float(provider.get("temperature", 0.0)),
-            timeout_s=float(provider.get("timeout_s", 90.0)),
-            max_tokens=int(provider.get("max_tokens", 2048)),
+            temperature=None if "temperature" in provider and provider.get("temperature") is None else float(provider.get("temperature", 0.0)),
+            timeout_s=float(provider.get("timeout_s", 120.0)),
+            max_tokens=int(provider.get("max_tokens", 4096)),
             extra_headers=provider.get("extra_headers"),
         )
         raw_text = call_res["text"]

@@ -472,6 +472,7 @@ def _cmd_benchmark(args: argparse.Namespace) -> int:
             harness_submissions=harness_subs,
             include_adversarial_mock=args.include_mock,
             skip_missing_keys=not args.fail_missing_keys,
+            max_workers=args.workers,
             policy_path=args.policy,
             catalog_path=args.catalog,
         )
@@ -610,6 +611,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_bench.add_argument("--cases", help="评测用例 JSON 路径（默认 examples/benchmark_cases.json）")
     p_bench.add_argument("--include-mock", action="store_true", help="附加 3 组离线基准探针（UNLOCK_ALL / MIXED_50 / LOCK_ALL，不计入真实厂商数）")
     p_bench.add_argument("--fail-missing-keys", action="store_true", help="缺少环境变量时记为失败而非跳过")
+    p_bench.add_argument("--workers", type=int, default=1, help="并发 HTTP 请求度（默认 1，建议 2–4）")
     p_bench.add_argument("--policy", help="安全护栏 YAML 路径")
     p_bench.add_argument("--catalog", help="离线电阻快照 JSON 路径")
     p_bench.add_argument("--out", help="保存评测 JSON 路径")
