@@ -113,8 +113,9 @@ python -m unittest discover -s tests -v
 - [x] `one-less-reel scan`：通过隔离只读副本读取 `.eprj3` 经器件库继承后的完整装机物料、网络对端引脚拓扑与换料费基线（支持 `--project` / `--session`）
 - [x] `one-less-reel plan`：高危引脚硬锁（隔离 `GND/3V3/V3V3/VCC_SYS` 等全局电源轨防误锁）+ 严格不降级闸门 + 整单去重料号全消除净收益算账 + `--verify-targets` 实机库核验
 - [x] `one-less-reel apply` / `verify` / `rollback`：临时 staging 隔离副本原子替换、`={Value}` 模板保护、PCB `importChanges` 同步、关闭重开跨端无损复验、故障注入中止（`--inject-failure-at`）与 manifest 校验回滚
-- [x] `one-less-reel advise` / `benchmark`：LLM 自然语言约束解析与网表电路角色判读层（兼容 OpenAI 协议、原生 Anthropic 与外部宿主 `--response-file` 注入，含硬锁纠偏审计）+ 冻结用例集 `examples/benchmark_cases.json` 与轻量多厂商评测 Runner
-- [ ] 多厂商真实模型 API/宿主实测记录（`benchmarks/`）、真实工程下单页前后报价核对截图与演示视频
+- [x] `one-less-reel advise` / `benchmark`：LLM 自然语言约束解析与网表电路角色判读层（兼容 OpenAI 协议、原生 Anthropic 与外部宿主 `--response-file` 注入，含硬锁纠偏审计与截断 JSON `fail-closed` 保护）+ 8 条冻结用例 `examples/benchmark_cases.json` 与分榜（API / Harness / 离线探针）评测 Runner
+- [x] 首轮 9 家全球模型厂商同版本实测（提交 `c803e0a`，**8 家 8/8 全通过**，详见 [benchmarks/api_v02_2026-12-09.md](./benchmarks/api_v02_2026-12-09.md)）
+- [ ] 真实未人为种料开源 `.eprj3` 端到端演示、嘉立创 SMT 下单页同条件前后报价核对截图与演示视频
 
 ## 开源协议
 

@@ -577,7 +577,17 @@ def run_adviser(
         )
     except ValueError as exc:
         llm_meta["parse_error"] = str(exc)
-        sanitize_warnings.append(f"LLM 输出 JSON 解析失败（{exc}），已安全回退至默认约束与纯确定性硬锁。")
+        # Fail closed on unparseable/truncated LLM replies (e.g. upstream output-token cutoff) so explicit
+        # user locks or profile switches in `user_request` can never be silently dropped.
+        all_ext_res = [
+            str(c.get("designator") or "").strip().upper()
+            for c in (scan_report.get("components") or [])
+            if c.get("is_resistor") and c.get("part_class") == "extended" and c.get("designator")
+        ]
+        sanitize_warnings.append(
+            f"LLM 输出 JSON 解析失败（{exc}）；为防止漏掉用户自然语言中的锁定或工艺档位要求，"
+            "已触发 fail-closed 保护，锁定全部扩展库电阻并建议维持原样。"
+        )
         constraints = {
             "profile_id": fallback_profile,
             "board_qty": default_boards,
@@ -585,7 +595,15 @@ def run_adviser(
             "locked_lcscs": [],
             "allow_preferred": True,
         }
-        roles = {}
+        roles = {
+            des: {
+                "role": "unknown",
+                "lock_recommended": True,
+                "evidence_nets": [],
+                "reason": "LLM 返回非完整 JSON（可能被上游截断），fail-closed 保护禁止自动替换。",
+            }
+            for des in all_ext_res
+        }
 
     plan = create_plan(
         scan_report,

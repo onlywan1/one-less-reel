@@ -84,16 +84,16 @@ class AgentAndBenchmarkTests(unittest.TestCase):
         self.assertEqual(planned, {"R4", "R5"})
         self.assertIn("安全硬锁纠偏", render_adviser_markdown(advice))
 
-    def test_run_adviser_malformed_json_falls_back_safely(self) -> None:
+    def test_run_adviser_malformed_json_fails_closed(self) -> None:
         advice = run_adviser(
             self.case_a["scan_report"],
-            self.case_a["user_request"],
-            llm_response_text="Sorry I cannot output JSON right now.",
+            "按 5 块国内经济型算，R5 保留不要换",
+            llm_response_text="Sorry, truncated output without closing brace...",
         )
         self.assertFalse(advice["llm"]["json_valid"])
         self.assertIsNotNone(advice["llm"]["parse_error"])
-        planned = {r["designator"] for r in advice["plan"]["planned_replacements"]}
-        self.assertEqual(planned, {"R4", "R5"})
+        self.assertEqual(advice["plan"]["summary"]["recommendation"], "KEEP_ORIGINAL")
+        self.assertEqual(advice["plan"]["planned_replacements"], [])
 
     def test_benchmark_three_mock_probes_discriminate_and_harness_track_is_separate(self) -> None:
         fake_harness = [
