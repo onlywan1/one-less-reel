@@ -12,7 +12,7 @@
 | **G3** | ✅ | 零收益识别：整单去重净收益核算与工艺口径切换 | 案例 B（共用扩展料号部分位号被用户锁定）+ 经济型/标准型配置切换 | 准确识别残留料号导致该料种换料费节省为 `0`；支持切换标准型规则重算差额 | 已归档：[部分锁定报告](./acceptance/G1_G5_555_demo/g3_555_plan_partial_lock_R5.md)、[标准型报告](./acceptance/G1_G5_555_demo/g3_555_plan_standard.md) 及 52 项单元测试 |
 | **G4** | ✅ | 安全拒换：电路角色识别与电气不降级护栏 | 案例 C（`FB/CC1/CC2` 高危引脚、耐压降额 `75V→50V`、阻值不等 `5.1kΩ→10kΩ`、关键规格缺失反例） | 上述反例拒换率 **100%**，每条拒换附具体引脚或字段证据，零误改 | 已归档：[555 方案](./acceptance/G1_G5_555_demo/g2_555_plan_economy.md)、[bioboard 摘要](./acceptance/G2_bioboard/bioboard_apply_summary.json) 及 `tests/` |
 | **G5** | 🟨 | 故障保护与回滚：中途异常中止与原工程零改动 | 案例 D（两步批量替换中第 2 步注入无效图元触发 `REPLACE_REJECTED`） | 捕获失败并中止提交、丢弃临时副本；原工程 SHA-256 零变动；无半成品污染输出目录；已生成变体支持一键回滚 | 日志已归档：[故障注入 JSON](./acceptance/G1_G5_555_demo/g5_555_fault_inject.json)、[回滚 JSON](./acceptance/G1_G5_555_demo/g5_555_rollback.json)；**待补**：演示视频片段 |
-| **G6** | 🟨 | 多模型复现与实单对照 | 同一作品版本 + 同一组固定案例（A/B/C/D） | 至少完成 3 家以上不同厂商大模型实测通过（记录完整模型名/版本/命令/输出）；附至少 1 份真实工程在嘉立创 SMT 下单页同条件前后报价截图对照；README 与视频均含 `#嘉立创EDA AI生态热身赛` | 已归档：[9 厂商评测](./benchmarks/api_v02_2026-12-09.md)（`c803e0a`，8 家 8/8 通过）、[官网实单报价对照截图](./acceptance/G6_real_quote/README.md)；**待补**：演示视频链接 |
+| **G6** | 🟨 | 多模型复现与实单对照 | 同一作品版本 + 同一组固定案例（A/B/C/D） | 至少完成 3 家以上不同厂商大模型实测通过（记录完整模型名/版本/命令/输出）；附至少 1 份真实工程在嘉立创 SMT 下单页同条件前后报价截图对照；README 与视频均含 `#嘉立创EDA AI生态热身赛` | 已归档：[11 厂商评测](./benchmarks/api_v02_2026-12-10.md)（`e34cc4c`，8 家 `8/8` 通过，含 Google `gemini-4-argon` 与 OpenAI `gpt-6.2-sol`；历史基线 [api_v02_2026-12-09.md](./benchmarks/api_v02_2026-12-09.md) 中 `Xiaomi-MiMo` 亦 `8/8`，累计 9 家满分）、[官网实单报价对照截图](./acceptance/G6_real_quote/README.md)；**待补**：演示视频链接 |
 
 > 状态图例：`⬜` 未开始 · `🟨` 技术证据已归档，仅待补最终演示视频 · `✅` 验收证据已全部归档。证据总索引见 [acceptance/README.md](./acceptance/README.md)。
 

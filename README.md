@@ -117,7 +117,7 @@ python scripts/build_catalog_snapshot.py
 python -m unittest discover -s tests -v
 ```
 
-*(注：`G1–G6` 脱敏实机证据包、9 厂商模型实测结果与嘉立创国内 SMT 下单页前后报价脱敏截图均已归档于 [acceptance/README.md](./acceptance/README.md) 与 [benchmarks/api_v02_2026-12-09.md](./benchmarks/api_v02_2026-12-09.md)；仅待补最终演示视频链接，详见 [ACCEPTANCE.md](./ACCEPTANCE.md)。)*
+*(注：`G1–G6` 脱敏实机证据包、11 家主流全球厂商模型实测结果与嘉立创国内 SMT 下单页前后报价脱敏截图均已归档于 [acceptance/README.md](./acceptance/README.md) 与 [benchmarks/api_v02_2026-12-10.md](./benchmarks/api_v02_2026-12-10.md)；仅待补最终演示视频链接，详见 [ACCEPTANCE.md](./ACCEPTANCE.md)。)*
 
 ## 当前进度
 
@@ -129,7 +129,7 @@ python -m unittest discover -s tests -v
 - [x] `one-less-reel plan`：高危引脚硬锁（隔离 `GND/3V3/V3V3/VCC_SYS` 等全局电源轨防误锁）+ 严格不降级闸门 + 整单去重料号全消除净收益算账 + `--verify-targets` 隔离只读副本实机库核验
 - [x] `one-less-reel apply` / `verify` / `rollback`：临时 staging 隔离副本原子替换（含旧版 `.epro` 无符号绑定 2 引脚精确重合回退 `legacy_pin_verified_swap`）、`={Value}` 模板保护、PCB `importChanges` 同步（按 `Unique ID` 保留非目标器件既有位号）、晋级与 manifest 原子回滚、关闭重开跨端无损复验、故障注入中止（`--inject-failure-at`）与 manifest 校验回滚
 - [x] `one-less-reel advise` / `benchmark`：LLM 自然语言约束解析与网表电路角色判读层（兼容 OpenAI 协议、原生 Anthropic 与外部宿主 `--response-file` 注入，含硬锁纠偏审计与截断 JSON `fail-closed` 保护）+ 8 条冻结用例 `examples/benchmark_cases.json` 与分榜（API / Harness / 离线探针）评测 Runner
-- [x] 首轮 9 家全球模型厂商同版本实测（历史评测提交 `c803e0a`：9 家参测，**8 家 8/8 全通过**，1 家 Moonshot `kimi-k3` 为 `5/8`、硬安全 `6/8`，源于上游输出截断，随后已在 `34a4834` 补齐截断 JSON `fail-closed` 保护；详见 [benchmarks/api_v02_2026-12-09.md](./benchmarks/api_v02_2026-12-09.md)）
+- [x] **11 家主流全球模型厂商**实测归档（最新提交 `e34cc4c`：**8 家 `8/8` 全通过**——OpenAI `gpt-6.2-sol`、Anthropic `claude-haiku-5-5`、Google `gemini-4-argon`、xAI `grok-4.7-build`、Alibaba-Qwen `qwen3.7-max`、DeepSeek `deepseek-v4.1-flash-1017`、Zhipu-GLM `glm-5.3-flash`、MiniMax `minimax-m3.1-flash`；另 Xiaomi-MiMo `7/8`（曾于 `c803e0a` 获 `8/8`）、Moonshot-Kimi `kimi-k3.1-pro` `6/8`、Tencent-Hunyuan `hy4-fast` `0/8` 因中转 `1000 token` 截断且 `fail-closed` 守住 **8/8 硬安全**；累计 **9 家** 达到 `8/8`，详见 [benchmarks/api_v02_2026-12-10.md](./benchmarks/api_v02_2026-12-10.md) 与历史基线 [benchmarks/api_v02_2026-12-09.md](./benchmarks/api_v02_2026-12-09.md)）
 - [x] 双路径实机闭环与 `G1–G5` 脱敏证据包归档（555 演示板 `source_replace` 主路径 + 真实未改版开源板 `MX-Liu/Bio-impedance-sensing-board` `legacy_pin_verified_swap` 回退路径；无 `LICENSE` 原工程不纳入本 MIT 仓库；详见 [acceptance/README.md](./acceptance/README.md)）
 - [x] 嘉立创国内 SMT 下单页同条件前后报价脱敏截图对照（经济型 `¥718.89 → ¥698.92`，换料费 `¥560 → ¥540`；标准型 `¥813.39 → ¥793.42`；详见 [acceptance/G6_real_quote/README.md](./acceptance/G6_real_quote/README.md)）
 - [ ] 录制并附上带 `#嘉立创EDA AI生态热身赛` 标签的演示视频链接
