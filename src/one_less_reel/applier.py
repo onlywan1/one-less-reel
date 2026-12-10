@@ -200,10 +200,44 @@ const schList = (await eda.dmt_Schematic.getAllSchematicsInfo()) || [];
 const pcbList = (await eda.dmt_Pcb.getAllPcbsInfo()) || [];
 const schByName = new Map(schList.map((s) => [s.name, s]));
 
+function extractPinXY(pin) {
+  if (!pin || typeof pin !== 'object') return null;
+  let x = null;
+  let y = null;
+  if (typeof pin.getState_X === 'function' && typeof pin.getState_Y === 'function') {
+    x = Number(pin.getState_X());
+    y = Number(pin.getState_Y());
+  } else if (pin.connectPoint && typeof pin.connectPoint === 'object') {
+    x = Number(pin.connectPoint.x);
+    y = Number(pin.connectPoint.y);
+  } else {
+    x = Number(pin.x);
+    y = Number(pin.y);
+  }
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  return { x, y };
+}
+
+function pinsNear(a, b, tol) {
+  return Math.abs(a.x - b.x) <= tol && Math.abs(a.y - b.y) <= tol;
+}
+
+function unorderedTwoPinsMatch(pinsA, pinsB, tol = 0.1) {
+  if (!Array.isArray(pinsA) || !Array.isArray(pinsB) || pinsA.length !== 2 || pinsB.length !== 2) {
+    return false;
+  }
+  return (
+    (pinsNear(pinsA[0], pinsB[0], tol) && pinsNear(pinsA[1], pinsB[1], tol)) ||
+    (pinsNear(pinsA[0], pinsB[1], tol) && pinsNear(pinsA[1], pinsB[0], tol))
+  );
+}
+
 // Resolve primitiveId cleanly inside the copied project when needed (by uniqueId/designator fallback).
 const pageLookup = new Map();
+const pageUuidByKey = new Map();
 for (const sch of schList) {
   for (const page of (sch.page || [])) {
+    pageUuidByKey.set(`${sch.name}::${page.name}`, page.uuid);
     const tabId = await eda.dmt_EditorControl.openDocument(page.uuid);
     const ready = await eda.dmt_EditorControl.waitForDocumentReady(tabId || page.uuid, 25000);
     if (!ready) {
@@ -267,72 +301,339 @@ for (let i = 0; i < replacements.length; i += 1) {
     name: rep.device_name,
   });
 
+  let replaceMethod = 'source_replace';
+  let legacyMeta = null;
+  let restoredNameTemplate = false;
+  let afterProps = {};
+
   if (!replaceResp || replaceResp.ok !== true) {
-    steps.push({
-      step: stepNum,
-      designator: rep.designator,
-      primitiveId,
+    const replaceErrMsg = String(
+      replaceResp && replaceResp.error && replaceResp.error.message
+        ? replaceResp.error.message
+        : ''
+    );
+    const isLegacyUnboundSymbol =
+      !rep.force_raw_primitive_id && replaceErrMsg.includes('未绑定符号');
+
+    const failStep = (message, extra = {}) => {
+      steps.push({
+        step: stepNum,
+        designator: rep.designator,
+        primitiveId,
+        schematicName: schName,
+        pageName,
+        sourceLcsc: rep.source_lcsc,
+        targetLcsc: rep.target_lcsc,
+        method: isLegacyUnboundSymbol ? 'legacy_pin_verified_swap' : 'source_replace',
+        ok: false,
+        response: replaceResp || null,
+        ...extra,
+      });
+      return {
+        ok: false,
+        failedStep: stepNum,
+        error: message,
+        steps,
+      };
+    };
+
+    if (!isLegacyUnboundSymbol) {
+      return failStep(`replace failed at step ${stepNum} (${rep.designator} -> ${rep.target_lcsc})`);
+    }
+
+    // Strict fallback for legacy imported (.epro/.eprj) 2-pin resistors lacking v4.1 Symbol bindings:
+    // require exact 2-pin endpoint overlap (<= 0.1 unit) and preserve Unique ID + Designator.
+    const pageUuid = pageUuidByKey.get(`${schName}::${pageName}`);
+    if (!pageUuid) {
+      return failStep(`legacy fallback could not resolve pageUuid for ${schName}/${pageName}`);
+    }
+    const openTab = await eda.dmt_EditorControl.openDocument(pageUuid);
+    const pageReady = await eda.dmt_EditorControl.waitForDocumentReady(openTab || pageUuid, 25000);
+    if (!pageReady) {
+      return failStep(`legacy fallback page ${schName}/${pageName} not ready within 25000ms`);
+    }
+    const canvasComps = (await eda.sch_PrimitiveComponent.getAll()) || [];
+    const oldComp = canvasComps.find(
+      (c) => c && typeof c.getState_PrimitiveId === 'function' && c.getState_PrimitiveId() === primitiveId
+    );
+    if (!oldComp) {
+      return failStep(`legacy fallback could not locate canvas component ${primitiveId} (${rep.designator})`);
+    }
+    const oldX = Number(oldComp.getState_X());
+    const oldY = Number(oldComp.getState_Y());
+    const oldRot = Number(oldComp.getState_Rotation ? oldComp.getState_Rotation() : 0);
+    const oldMirror = Boolean(oldComp.getState_Mirror && oldComp.getState_Mirror());
+    const oldUid = oldComp.getState_UniqueId ? String(oldComp.getState_UniqueId() || '').trim() : '';
+    const rawOldPins = (await eda.sch_PrimitiveComponent.getAllPinsByPrimitiveId(primitiveId)) || [];
+    const oldPins = rawOldPins.map(extractPinXY).filter(Boolean);
+    if (!Number.isFinite(oldX) || !Number.isFinite(oldY) || !Number.isFinite(oldRot)) {
+      return failStep(`legacy fallback invalid source transform for ${rep.designator}`, { oldX, oldY, oldRot });
+    }
+    if (!oldUid) {
+      return failStep(`legacy fallback missing source Unique ID for ${rep.designator}; refusing to break PCB link`);
+    }
+    if (oldPins.length !== 2) {
+      return failStep(
+        `legacy fallback requires exactly 2 valid pin coordinates for ${rep.designator}, got ${oldPins.length}`,
+        { oldPins }
+      );
+    }
+
+    const candRotations = [oldRot, (((oldRot + 180) % 360) + 360) % 360];
+    let matchedPid = null;
+    let matchedRot = null;
+    let matchedProps = {};
+    const trialAttempts = [];
+    for (const candRot of candRotations) {
+      const addResp = await eda.sch_SourcePrimitiveComponent.add({
+        projectId: project.uuid,
+        schematicName: schName,
+        pageName,
+        libraryUuid: rep.library_uuid,
+        name: rep.device_name,
+        x: oldX,
+        y: oldY,
+        rotation: candRot,
+        mirror: oldMirror,
+        designator: `${rep.designator}__OLR_TMP_${stepNum}`,
+      });
+      if (!addResp || addResp.ok !== true) {
+        return failStep(`legacy fallback add failed for ${rep.designator} at rot=${candRot}`, {
+          candRot,
+          addResp: addResp || null,
+        });
+      }
+      const trialPid = typeof addResp.value === 'string'
+        ? addResp.value
+        : (addResp.value && addResp.value.primitiveId ? String(addResp.value.primitiveId) : null);
+      if (!trialPid) {
+        return failStep(`legacy fallback add returned no primitiveId for ${rep.designator}`, { addResp });
+      }
+      const trialGet = await eda.sch_SourcePrimitiveComponent.get({
+        projectId: project.uuid,
+        schematicName: schName,
+        pageName,
+        primitiveId: trialPid,
+      });
+      let rawTrialPins = (trialGet && trialGet.ok && trialGet.value && Array.isArray(trialGet.value.pins))
+        ? trialGet.value.pins
+        : [];
+      if (rawTrialPins.length === 0 && eda.sch_SourcePin && typeof eda.sch_SourcePin.getGeometry === 'function') {
+        const geomResp = await eda.sch_SourcePin.getGeometry({
+          projectId: project.uuid,
+          schematicName: schName,
+          pageName,
+          primitiveId: trialPid,
+        });
+        if (geomResp && geomResp.ok && Array.isArray(geomResp.value)) {
+          rawTrialPins = geomResp.value;
+        }
+      }
+      const trialPins = rawTrialPins.map(extractPinXY).filter(Boolean);
+      const trialProps = (trialGet && trialGet.ok && trialGet.value && trialGet.value.properties)
+        ? trialGet.value.properties
+        : {};
+      const matched = unorderedTwoPinsMatch(oldPins, trialPins, 0.1);
+      trialAttempts.push({ candRot, trialPid, trialPins, matched });
+      if (matched) {
+        const trialLcsc = String(trialProps['Supplier Part'] || '').trim().toUpperCase();
+        if (trialLcsc && trialLcsc !== String(rep.target_lcsc).trim().toUpperCase()) {
+          await eda.sch_SourcePrimitiveComponent.remove({
+            projectId: project.uuid,
+            schematicName: schName,
+            pageName,
+            primitiveId: trialPid,
+            withWires: false,
+          });
+          return failStep(
+            `legacy fallback Supplier Part mismatch for ${rep.designator}: expected ${rep.target_lcsc}, got ${trialLcsc}`,
+            { trialAttempts }
+          );
+        }
+        matchedPid = trialPid;
+        matchedRot = candRot;
+        matchedProps = trialProps;
+        break;
+      }
+      await eda.sch_SourcePrimitiveComponent.remove({
+        projectId: project.uuid,
+        schematicName: schName,
+        pageName,
+        primitiveId: trialPid,
+        withWires: false,
+      });
+    }
+
+    if (!matchedPid) {
+      return failStep(
+        `legacy fallback pin geometry mismatch for ${rep.designator}; refusing to place misaligned replacement`,
+        { oldPins, trialAttempts }
+      );
+    }
+
+    const oldPid = primitiveId;
+    const rmResp = await eda.sch_SourcePrimitiveComponent.remove({
+      projectId: project.uuid,
       schematicName: schName,
       pageName,
-      sourceLcsc: rep.source_lcsc,
-      targetLcsc: rep.target_lcsc,
-      ok: false,
-      response: replaceResp || null,
+      primitiveId: oldPid,
+      withWires: false,
     });
-    return {
-      ok: false,
-      failedStep: stepNum,
-      error: `replace failed at step ${stepNum} (${rep.designator} -> ${rep.target_lcsc})`,
-      steps,
-    };
-  }
+    if (!rmResp || rmResp.ok !== true) {
+      return failStep(`legacy fallback remove old primitive ${oldPid} failed for ${rep.designator}`, {
+        rmResp: rmResp || null,
+        matchedPid,
+      });
+    }
 
-  touchedSchematics.add(schName);
-  const afterGet = await eda.sch_SourcePrimitiveComponent.get({
-    projectId: project.uuid,
-    schematicName: schName,
-    pageName,
-    primitiveId,
-  });
-  const afterProps = (afterGet && afterGet.ok && afterGet.value && afterGet.value.properties)
-    ? afterGet.value.properties
-    : {};
-  const afterLcsc = String(afterProps['Supplier Part'] || '').trim().toUpperCase();
-  if (afterLcsc && afterLcsc !== String(rep.target_lcsc).trim().toUpperCase()) {
-    steps.push({
-      step: stepNum,
-      designator: rep.designator,
-      primitiveId,
-      sourceLcsc: rep.source_lcsc,
-      targetLcsc: rep.target_lcsc,
-      ok: false,
-      error: `post-replace Supplier Part mismatch: expected ${rep.target_lcsc}, got ${afterLcsc}`,
-    });
-    return {
-      ok: false,
-      failedStep: stepNum,
-      error: `Supplier Part mismatch at step ${stepNum} (${rep.designator})`,
-      steps,
-    };
-  }
-
-  let restoredNameTemplate = false;
-  if (prevNameTemplate === '={Value}' && afterProps['Name'] !== '={Value}') {
     const cleanProps = {};
-    for (const [k, v] of Object.entries(afterProps)) {
+    for (const [k, v] of Object.entries(matchedProps)) {
       if (!reservedKeys.has(k) && v !== undefined && v !== null) {
         cleanProps[k] = v;
       }
     }
-    cleanProps['Name'] = '={Value}';
-    const upd = await eda.sch_SourcePrimitiveComponent.update({
+    cleanProps['Designator'] = rep.designator;
+    if (prevNameTemplate === '={Value}' && cleanProps['Name'] !== '={Value}') {
+      cleanProps['Name'] = '={Value}';
+      restoredNameTemplate = true;
+    }
+    const updLegacy = await eda.sch_SourcePrimitiveComponent.update({
+      projectId: project.uuid,
+      schematicName: schName,
+      pageName,
+      primitiveId: matchedPid,
+      properties: cleanProps,
+    });
+    if (!updLegacy || updLegacy.ok !== true) {
+      return failStep(`legacy fallback update failed for ${rep.designator}`, {
+        updLegacy: updLegacy || null,
+        matchedPid,
+      });
+    }
+
+    const legacyPersist = await eda.sch_SourceDocument.waitForPersistReady({
+      projectId: project.uuid,
+      timeoutMs: 25000,
+    });
+    if (legacyPersist && legacyPersist.timeout) {
+      return failStep(`legacy fallback waitForPersistReady timed out for ${rep.designator}`, { legacyPersist });
+    }
+    const syncTab = await eda.dmt_EditorControl.openDocument(pageUuid);
+    await eda.dmt_EditorControl.waitForDocumentReady(syncTab || pageUuid, 25000);
+    if (eda.sch_Document && typeof eda.sch_Document.waitForAllDocsConsistent === 'function') {
+      const legacyCons = await eda.sch_Document.waitForAllDocsConsistent({ timeoutMs: 25000 });
+      if (legacyCons && legacyCons.timeout) {
+        return failStep(`legacy fallback waitForAllDocsConsistent timed out for ${rep.designator}`, { legacyCons });
+      }
+    }
+
+    await eda.sch_PrimitiveComponent.modify(matchedPid, {
+      uniqueId: oldUid,
+      designator: rep.designator,
+    });
+    if (eda.sch_Document && typeof eda.sch_Document.waitForAllDocsConsistent === 'function') {
+      await eda.sch_Document.waitForAllDocsConsistent({ timeoutMs: 25000 });
+    }
+    const findUpdatedComp = async () => {
+      const list = (await eda.sch_PrimitiveComponent.getAll()) || [];
+      return (
+        list.find((c) => c && c.getState_PrimitiveId && c.getState_PrimitiveId() === matchedPid) ||
+        list.find((c) => c && c.getState_UniqueId && c.getState_UniqueId() === oldUid) ||
+        null
+      );
+    };
+    let updatedComp = await findUpdatedComp();
+    let gotUid = updatedComp && updatedComp.getState_UniqueId ? String(updatedComp.getState_UniqueId() || '') : '';
+    let gotDes = updatedComp && updatedComp.getState_Designator ? String(updatedComp.getState_Designator() || '') : '';
+    if (updatedComp && (gotUid !== oldUid || gotDes !== rep.designator)) {
+      if (typeof updatedComp.setState_UniqueId === 'function') {
+        updatedComp.setState_UniqueId(oldUid);
+      }
+      if (typeof updatedComp.setState_Designator === 'function') {
+        updatedComp.setState_Designator(rep.designator);
+      }
+      if (typeof updatedComp.done === 'function') {
+        await updatedComp.done();
+      }
+      updatedComp = await findUpdatedComp();
+      gotUid = updatedComp && updatedComp.getState_UniqueId ? String(updatedComp.getState_UniqueId() || '') : '';
+      gotDes = updatedComp && updatedComp.getState_Designator ? String(updatedComp.getState_Designator() || '') : '';
+    }
+    if (!updatedComp || gotUid !== oldUid || gotDes !== rep.designator) {
+      return failStep(
+        `legacy fallback failed to restore Unique ID/Designator for ${rep.designator} (expected ${oldUid}/${rep.designator}, got ${gotUid}/${gotDes})`,
+        { matchedPid, oldUid, gotUid, gotDes }
+      );
+    }
+    const midSaved = await eda.sch_Document.save();
+    if (!midSaved) {
+      return failStep(`legacy fallback sch_Document.save() returned false for ${rep.designator}`, { matchedPid });
+    }
+    await eda.sch_SourceDocument.waitForPersistReady({
+      projectId: project.uuid,
+      timeoutMs: 25000,
+    });
+
+    primitiveId = updatedComp.getState_PrimitiveId ? String(updatedComp.getState_PrimitiveId()) : matchedPid;
+    replaceMethod = 'legacy_pin_verified_swap';
+    afterProps = { ...matchedProps, ...cleanProps };
+    legacyMeta = {
+      matchedRotation: matchedRot,
+      replacedOldPrimitiveId: oldPid,
+      preservedUniqueId: oldUid,
+      oldPins,
+      legacyReplaceError: replaceErrMsg,
+    };
+  }
+
+  touchedSchematics.add(schName);
+  if (replaceMethod === 'source_replace') {
+    const afterGet = await eda.sch_SourcePrimitiveComponent.get({
       projectId: project.uuid,
       schematicName: schName,
       pageName,
       primitiveId,
-      properties: cleanProps,
     });
-    restoredNameTemplate = Boolean(upd && upd.ok);
+    afterProps = (afterGet && afterGet.ok && afterGet.value && afterGet.value.properties)
+      ? afterGet.value.properties
+      : {};
+    const afterLcsc = String(afterProps['Supplier Part'] || '').trim().toUpperCase();
+    if (afterLcsc && afterLcsc !== String(rep.target_lcsc).trim().toUpperCase()) {
+      steps.push({
+        step: stepNum,
+        designator: rep.designator,
+        primitiveId,
+        sourceLcsc: rep.source_lcsc,
+        targetLcsc: rep.target_lcsc,
+        method: replaceMethod,
+        ok: false,
+        error: `post-replace Supplier Part mismatch: expected ${rep.target_lcsc}, got ${afterLcsc}`,
+      });
+      return {
+        ok: false,
+        failedStep: stepNum,
+        error: `Supplier Part mismatch at step ${stepNum} (${rep.designator})`,
+        steps,
+      };
+    }
+
+    if (prevNameTemplate === '={Value}' && afterProps['Name'] !== '={Value}') {
+      const cleanProps = {};
+      for (const [k, v] of Object.entries(afterProps)) {
+        if (!reservedKeys.has(k) && v !== undefined && v !== null) {
+          cleanProps[k] = v;
+        }
+      }
+      cleanProps['Name'] = '={Value}';
+      const upd = await eda.sch_SourcePrimitiveComponent.update({
+        projectId: project.uuid,
+        schematicName: schName,
+        pageName,
+        primitiveId,
+        properties: cleanProps,
+      });
+      restoredNameTemplate = Boolean(upd && upd.ok);
+    }
   }
 
   steps.push({
@@ -344,6 +645,8 @@ for (let i = 0; i < replacements.length; i += 1) {
     sourceLcsc: rep.source_lcsc,
     targetLcsc: rep.target_lcsc,
     deviceName: rep.device_name,
+    method: replaceMethod,
+    ...(legacyMeta || {}),
     prevNameTemplate,
     afterNameTemplate: restoredNameTemplate ? '={Value}' : (afterProps['Name'] ?? null),
     restoredNameTemplate,
@@ -378,6 +681,23 @@ for (const schName of touchedSchematics) {
   savedSchematics.push({ schematicName: schName, saved: true });
 }
 
+const touchedUids = new Set();
+const touchedDesignators = new Set();
+for (const rep of replacements) {
+  if (rep.unique_id) touchedUids.add(String(rep.unique_id));
+  if (rep.designator) touchedDesignators.add(String(rep.designator));
+}
+for (const st of steps) {
+  if (st.preservedUniqueId) touchedUids.add(String(st.preservedUniqueId));
+  if (st.designator) touchedDesignators.add(String(st.designator));
+}
+
+const sameAngle = (a, b, tol = 0.01) => {
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return a === b;
+  const diff = Math.abs((((a - b) % 360) + 540) % 360 - 180);
+  return diff <= tol;
+};
+
 const syncedPcbs = [];
 if (syncPcb && pcbList.length > 0) {
   for (const pcb of pcbList) {
@@ -392,16 +712,81 @@ if (syncPcb && pcbList.length > 0) {
     if (!ready) {
       return { ok: false, error: `PCB ${pcb.name} not ready before importChanges`, steps };
     }
+    const prePcbComps = (await eda.pcb_PrimitiveComponent.getAll()) || [];
+    const preByUid = new Map();
+    const dupUids = new Set();
+    for (const c of prePcbComps) {
+      const uid = c && c.getState_UniqueId ? String(c.getState_UniqueId() || '').trim() : '';
+      const des = c && c.getState_Designator ? String(c.getState_Designator() || '').trim() : '';
+      if (!uid || !des) continue;
+      if (preByUid.has(uid)) {
+        dupUids.add(uid);
+      } else {
+        preByUid.set(uid, {
+          designator: des,
+          x: c.getState_X ? Number(c.getState_X()) : null,
+          y: c.getState_Y ? Number(c.getState_Y()) : null,
+          rotation: c.getState_Rotation ? Number(c.getState_Rotation()) : null,
+          layer: c.getState_Layer ? c.getState_Layer() : null,
+        });
+      }
+    }
+    for (const dup of dupUids) preByUid.delete(dup);
+
     const imported = await eda.pcb_Document.importChanges(matchedSch.uuid, true);
     if (!imported) {
       return { ok: false, error: `pcb_Document.importChanges failed for ${pcb.name} from ${matchedSch.name}`, steps };
     }
+
+    // Preserve pre-existing PCB-only designator edits on untouched components so importChanges
+    // only mutates the resistors explicitly planned for replacement.
+    const preservedUntouchedDesignators = [];
+    const postPcbComps = (await eda.pcb_PrimitiveComponent.getAll()) || [];
+    const occupiedDes = new Set(
+      postPcbComps
+        .map((c) => (c && c.getState_Designator ? String(c.getState_Designator() || '').trim() : ''))
+        .filter(Boolean)
+    );
+    for (const c of postPcbComps) {
+      const uid = c && c.getState_UniqueId ? String(c.getState_UniqueId() || '').trim() : '';
+      const curDes = c && c.getState_Designator ? String(c.getState_Designator() || '').trim() : '';
+      if (!uid || !curDes || touchedUids.has(uid) || touchedDesignators.has(curDes)) continue;
+      const prev = preByUid.get(uid);
+      if (!prev || prev.designator === curDes || touchedDesignators.has(prev.designator)) continue;
+      const curX = c.getState_X ? Number(c.getState_X()) : null;
+      const curY = c.getState_Y ? Number(c.getState_Y()) : null;
+      const curRot = c.getState_Rotation ? Number(c.getState_Rotation()) : null;
+      const curLayer = c.getState_Layer ? c.getState_Layer() : null;
+      const posSame =
+        prev.x !== null && curX !== null && Math.abs(prev.x - curX) <= 0.01 &&
+        prev.y !== null && curY !== null && Math.abs(prev.y - curY) <= 0.01 &&
+        sameAngle(prev.rotation, curRot) &&
+        prev.layer === curLayer;
+      if (!posSame || occupiedDes.has(prev.designator)) continue;
+      const pid = c.getState_PrimitiveId ? c.getState_PrimitiveId() : null;
+      if (!pid) continue;
+      await eda.pcb_PrimitiveComponent.modify(pid, { designator: prev.designator });
+      occupiedDes.delete(curDes);
+      occupiedDes.add(prev.designator);
+      preservedUntouchedDesignators.push({
+        uniqueId: uid,
+        schematicDesignator: curDes,
+        preservedPcbDesignator: prev.designator,
+      });
+    }
+
     const saved = await eda.pcb_Document.save();
     if (!saved) {
       return { ok: false, error: `eda.pcb_Document.save() returned false for ${pcb.name}`, steps };
     }
     await new Promise((resolve) => setTimeout(resolve, 600));
-    syncedPcbs.push({ pcbName: pcb.name, schematicName: matchedSch.name, imported: true, saved: true });
+    syncedPcbs.push({
+      pcbName: pcb.name,
+      schematicName: matchedSch.name,
+      imported: true,
+      preservedUntouchedDesignators,
+      saved: true,
+    });
   }
 }
 
@@ -770,7 +1155,8 @@ def compare_board_snapshots(
                 "pcb_supplier_mismatches": pcb_supplier_mismatches,
                 "replaced_components": replaced_pcb_summary,
                 "pcb_equivalent": (
-                    line_delta == 0
+                    set(b_comps) == set(v_comps)
+                    and line_delta == 0
                     and via_delta == 0
                     and not new_drc
                     and drc_total_delta <= 0
@@ -1206,4 +1592,16 @@ def render_verify_markdown(report: dict[str, Any]) -> str:
             f"（`{pcb['via_delta']:+d}`），DRC 违规 `{pcb['drc_before_violations']} → {pcb['drc_after_violations']}`"
             f"（`{pcb['drc_delta']:+d}`），坐标/角度/封装偏移 `{len(pcb['placement_diffs'])}` 处"
         )
+    synced_pcbs = (report.get("apply_result") or {}).get("syncedPcbs") or ()
+    for sp in synced_pcbs:
+        preserved = sp.get("preservedUntouchedDesignators") or []
+        if preserved:
+            pairs = ", ".join(
+                f"`{p['preservedPcbDesignator']}` (原理图: `{p['schematicDesignator']}`)"
+                for p in preserved
+            )
+            lines.append(
+                f"- **保留原 PCB 既有的非目标器件位号（`{sp['pcbName']}`）**：{pairs}"
+                "（原板在优化前即存在原理图与 PCB 位号不一致，为避免误改未涉及器件的丝印，同步时已按 `Unique ID` 原样保留）"
+            )
     return "\n".join(lines) + "\n"

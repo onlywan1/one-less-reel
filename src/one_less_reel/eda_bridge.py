@@ -489,6 +489,7 @@ def open_project(
     else:
         raise EdaCliError(f"Unexpected `open` return payload: {json.dumps(value, ensure_ascii=False)}")
     if wait_ready:
+        time.sleep(1.0)
         try:
             wait_for_project_ready(
                 cli_path,

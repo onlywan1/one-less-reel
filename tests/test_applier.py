@@ -212,6 +212,37 @@ class ApplierUnitTests(unittest.TestCase):
             with self.assertRaises(EdaCliError):
                 rollback_variant(src)
 
+    def test_pcb_component_set_change_marks_pcb_not_equivalent(self) -> None:
+        base = _snapshot()
+        var = _snapshot(r1_lcsc="C23186", r1_class="Basic Part")
+        var["pcbs"][0]["components"]["SW2"] = dict(var["pcbs"][0]["components"]["R1"])
+        base["pcbs"][0]["components"]["BOOT"] = dict(base["pcbs"][0]["components"]["R1"])
+        ver = compare_board_snapshots(base, var, self.planned)
+        self.assertFalse(ver["passed"])
+        self.assertFalse(ver["pcbs"][0]["pcb_equivalent"])
+        self.assertTrue(any("PCB component set changed" in f for f in ver["failures"]))
+
+    def test_render_verify_markdown_lists_preserved_pcb_designators(self) -> None:
+        base = _snapshot()
+        var = _snapshot(r1_lcsc="C23186", r1_class="Basic Part")
+        ver = compare_board_snapshots(base, var, self.planned)
+        md = render_verify_markdown(
+            {
+                "verification": ver,
+                "apply_result": {
+                    "syncedPcbs": [
+                        {
+                            "pcbName": "PCB1",
+                            "preservedUntouchedDesignators": [
+                                {"uniqueId": "u9", "schematicDesignator": "SW3", "preservedPcbDesignator": "BOOT"}
+                            ],
+                        }
+                    ]
+                },
+            }
+        )
+        self.assertIn("`BOOT` (原理图: `SW3`)", md)
+
 
 if __name__ == "__main__":
     unittest.main()
