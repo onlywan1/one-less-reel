@@ -8,8 +8,13 @@ import unittest
 from pathlib import Path
 from typing import Any
 
+from unittest import mock
+
+from one_less_reel import applier as applier_mod
 from one_less_reel.applier import (
+    PromotionError,
     _is_overlapping_path,
+    _promote_variant_atomically,
     compare_board_snapshots,
     manifest_path_for_variant,
     render_verify_markdown,
@@ -242,6 +247,60 @@ class ApplierUnitTests(unittest.TestCase):
             }
         )
         self.assertIn("`BOOT` (原理图: `SW3`)", md)
+
+    def test_promote_variant_atomically_rolls_back_on_manifest_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            staging = root / ".olr_staging"
+            target = root / "board_lowcost"
+            manifest = manifest_path_for_variant(target)
+            staging.mkdir()
+            target.mkdir()
+            (staging / "demo.eprj3").write_text("new", encoding="utf-8")
+            (target / "demo.eprj3").write_text("old", encoding="utf-8")
+            manifest.write_text('{"old": true}', encoding="utf-8")
+
+            real_move = applier_mod._move_retry
+
+            def flaky_move(src: Path, dst: Path, *args: Any, **kwargs: Any) -> None:
+                if dst == manifest and src.suffix == ".tmp":
+                    raise OSError("simulated disk error moving manifest")
+                real_move(src, dst, *args, **kwargs)
+
+            with mock.patch.object(applier_mod, "_move_retry", side_effect=flaky_move):
+                with self.assertRaises(PromotionError) as ctx:
+                    _promote_variant_atomically(staging, target, manifest, '{"new": true}')
+
+            self.assertFalse(ctx.exception.output_dir_polluted)
+            self.assertEqual((target / "demo.eprj3").read_text(encoding="utf-8"), "old")
+            self.assertEqual(manifest.read_text(encoding="utf-8"), '{"old": true}')
+            self.assertEqual((staging / "demo.eprj3").read_text(encoding="utf-8"), "new")
+            self.assertEqual(list(root.glob("*.tmp")), [])
+
+    def test_promote_variant_atomically_flags_polluted_when_rollback_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            staging = root / ".olr_staging"
+            target = root / "board_lowcost"
+            manifest = manifest_path_for_variant(target)
+            staging.mkdir()
+            target.mkdir()
+            (staging / "demo.eprj3").write_text("new", encoding="utf-8")
+            (target / "demo.eprj3").write_text("old", encoding="utf-8")
+
+            real_move = applier_mod._move_retry
+
+            def failing_move(src: Path, dst: Path, *args: Any, **kwargs: Any) -> None:
+                if (dst == manifest and src.suffix == ".tmp") or dst == staging:
+                    raise OSError("simulated locked directory")
+                real_move(src, dst, *args, **kwargs)
+
+            with mock.patch.object(applier_mod, "_move_retry", side_effect=failing_move):
+                with mock.patch.object(applier_mod, "_rmtree_retry", side_effect=OSError("still locked")):
+                    with self.assertRaises(PromotionError) as ctx:
+                        _promote_variant_atomically(staging, target, manifest, '{"new": true}')
+
+            self.assertTrue(ctx.exception.output_dir_polluted)
 
 
 if __name__ == "__main__":

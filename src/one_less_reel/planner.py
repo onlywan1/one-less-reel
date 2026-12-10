@@ -5,15 +5,16 @@ from __future__ import annotations
 import json
 import re
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
 import yaml
 
 from . import __version__
-from .eda_bridge import eda_session, fetch_lib_devices
+from .eda_bridge import eda_session, fetch_lib_devices, temp_project_copy
 from .pricing import calculate_feeder_fees, fee_for_part_class, load_pricing_profile
+from .resources import resolve_data_file
 from .scanner import designator_sort_key, is_global_power_rail
 from .spec_parser import (
     extract_resistor_spec_from_eda_props,
@@ -21,18 +22,80 @@ from .spec_parser import (
     normalize_part_class,
 )
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_POLICY_REL = Path("rules/safety_policy.yaml")
 DEFAULT_CATALOG_REL = Path("catalog/resistors_basic_snapshot.json")
+STALENESS_WARNING_DAYS = 90
 
 
 def _resolve_repo_file(explicit: str | Path | None, rel_path: Path) -> Path:
-    if explicit:
-        return Path(explicit).expanduser().resolve()
-    cwd_candidate = Path.cwd() / rel_path
-    if cwd_candidate.is_file():
-        return cwd_candidate.resolve()
-    return (REPO_ROOT / rel_path).resolve()
+    return resolve_data_file(rel_path, explicit)
+
+
+def _check_date_staleness(label: str, raw_date: Any, ref_iso: str, max_age_days: int = STALENESS_WARNING_DAYS) -> str | None:
+    if not raw_date:
+        return None
+    try:
+        item_d = date.fromisoformat(str(raw_date).strip()[:10])
+        ref_d = date.fromisoformat(str(ref_iso).strip()[:10])
+    except ValueError:
+        return None
+    age_days = (ref_d - item_d).days
+    if age_days > max_age_days:
+        return f"{label}日期为 {item_d.isoformat()}，距今已 {age_days} 天（超过 {max_age_days} 天），请核对最新官方分类/费率或重新刷新快照。"
+    return None
+
+
+def _format_savings_formula(
+    eliminated_cnt: int,
+    ext_unit_fee: float,
+    currency: str | None,
+    introduced_paid_count: int,
+    feeder_fee_saved: float,
+) -> str:
+    return (
+        f"消除 {eliminated_cnt} 种扩展库唯一料号 × {ext_unit_fee:g} {currency}/种"
+        f" − 新增 {introduced_paid_count} 种收费料号 = {feeder_fee_saved:g} {currency}（仅计换料费，按单固定收取，不含阻容本体单价差）"
+    )
+
+
+def _build_alternative_profile_hint(
+    profile: dict[str, Any],
+    after_unique_values: list[dict[str, Any]],
+    eco_after: float,
+) -> dict[str, Any] | None:
+    if profile.get("profile_id") != "jlc_cn_economy":
+        return None
+    try:
+        std_profile = load_pricing_profile("jlc_cn_standard")
+        std_after = calculate_feeder_fees(after_unique_values, std_profile)
+        std_total = float(std_after["estimated_feeder_fee_total"])
+        if std_profile.get("currency") == profile.get("currency") and std_total < eco_after:
+            diff = round(eco_after - std_total, 4)
+            return {
+                "profile_id": "jlc_cn_standard",
+                "estimated_feeder_fee_total": std_total,
+                "currency": std_profile.get("currency"),
+                "delta_vs_current_after": diff,
+                "message": (
+                    f"当前扩展库料种占比较高：同 BOM 按 `jlc_cn_standard`（标准型，每料种参考 "
+                    f"{fee_for_part_class(std_profile, 'extended'):g} {std_profile.get('currency')}）"
+                    f"估算换料费为 {std_total:g} {std_profile.get('currency')}，低于经济型优化后的 "
+                    f"{eco_after:g} {profile.get('currency')}（差额 {diff:g} {profile.get('currency')}，"
+                    "实际下单请同时核对基础工程费/焊接费差异）。"
+                ),
+            }
+    except (FileNotFoundError, ValueError):
+        return None
+    return None
+
+
+def _fmt_spec_num(val: Any, suffix: str) -> str:
+    if val is None:
+        return "?"
+    try:
+        return f"{float(val):g}{suffix}"
+    except (TypeError, ValueError):
+        return "?"
 
 
 def load_safety_policy(policy_path: str | Path | None = None) -> dict[str, Any]:
@@ -408,27 +471,63 @@ def _apply_verified_lib_devices(
         rep for rep in plan["planned_replacements"] if str(rep["source_lcsc"]) not in dropped_sources
     ]
 
-    # Recompute exact summary counts and unique part totals after verification drops.
-    after_keys: set[str] = set()
+    # Recompute exact summary counts, unique part totals, formula, and profile hint after verification drops.
+    after_unique_map: dict[str, dict[str, Any]] = {}
     for dec in plan["decisions"]:
         if dec["status"] == "PLANNED_REPLACE" and dec.get("target"):
-            after_keys.add(str(dec["target"]["lcsc"]))
+            key = str(dec["target"]["lcsc"])
+            p_class = str(dec["target"].get("part_class") or "unknown")
         elif dec.get("lcsc"):
-            after_keys.add(str(dec["lcsc"]))
+            key = str(dec["lcsc"])
+            p_class = str(dec.get("part_class") or "unknown")
         else:
-            after_keys.add(f"NO_LCSC::{dec.get('mfr') or ''}::{dec.get('value') or ''}::{dec.get('package') or ''}")
+            fp = dec.get("footprint_name") if dec.get("footprint_name") is not None else dec.get("package")
+            key = f"NO_LCSC::{dec.get('mfr') or ''}::{dec.get('value') or ''}::{fp or ''}"
+            p_class = str(dec.get("part_class") or "unknown")
+        after_unique_map.setdefault(key, {"part_key": key, "part_class": p_class})
 
+    after_unique_values = list(after_unique_map.values())
     saved = round(sum(float(g.get("net_feeder_fee_saved") or 0.0) for g in plan["lcsc_groups"]), 4)
     eliminated_cnt = sum(1 for g in plan["lcsc_groups"] if g.get("eliminated"))
+    introduced_paid_reels = sorted(
+        {
+            str(r["target"]["lcsc"])
+            for r in plan["planned_replacements"]
+            if not r["target"].get("already_on_board")
+            and (fee_for_part_class(resolved_profile, str(r["target"].get("part_class") or "")) or 0.0) > 0.0
+        }
+    )
+    ext_unit_fee = fee_for_part_class(resolved_profile, "extended") or 0.0
+    after_fee = round(float(plan["summary"]["before_feeder_fee"]) - saved, 4)
     summary = plan["summary"]
     summary["planned_replacement_count"] = len(plan["planned_replacements"])
     summary["eliminated_extended_unique_count"] = eliminated_cnt
     summary["skipped_no_savings_group_count"] = sum(
         1 for g in plan["lcsc_groups"] if g.get("status") == "SKIPPED_NO_SAVINGS"
     )
-    summary["after_unique_part_count"] = len(after_keys)
+    summary["after_unique_part_count"] = len(after_unique_values)
     summary["estimated_feeder_fee_saved"] = saved
-    summary["after_feeder_fee"] = round(float(summary["before_feeder_fee"]) - saved, 4)
+    summary["after_feeder_fee"] = after_fee
+    summary["savings_formula"] = _format_savings_formula(
+        eliminated_cnt,
+        ext_unit_fee,
+        currency,
+        len(introduced_paid_reels),
+        saved,
+    )
+    summary["alternative_profile_hint"] = _build_alternative_profile_hint(
+        resolved_profile,
+        after_unique_values,
+        after_fee,
+    )
+    if not plan["planned_replacements"]:
+        summary["estimated_unit_price_delta"] = None
+        summary["unit_price_delta_note"] = None
+    else:
+        summary["estimated_unit_price_delta"] = None
+        summary["unit_price_delta_note"] = (
+            "经 EDA 实机库核验剔除部分候选后，器件本体价差记为 null（贴片电阻小批量本体差价通常远小于换料费，仍请以官网报价为准）。"
+        )
     if not plan["planned_replacements"] or saved <= 0.0:
         summary["recommendation"] = "KEEP_ORIGINAL"
         summary["recommendation_text"] = (
@@ -503,6 +602,15 @@ def create_plan(
     decisions: list[dict[str, Any]] = []
     warnings: list[str] = []
 
+    resolved_planned_at = planned_at or datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
+    for stale_label, stale_raw in (
+        ("离线目录快照", catalog.get("snapshot_date")),
+        (f"计费配置 `{profile.get('profile_id')}`", profile.get("verified_date")),
+    ):
+        stale_warn = _check_date_staleness(stale_label, stale_raw, resolved_planned_at)
+        if stale_warn:
+            warnings.append(stale_warn)
+
     if catalog.get("unknown_stock_count"):
         warnings.append(
             f"离线目录快照（{catalog.get('snapshot_date')}）中 {catalog.get('unknown_stock_count')}/"
@@ -525,6 +633,7 @@ def create_plan(
             "lcsc": lcsc,
             "mfr": comp.get("mfr"),
             "value": comp.get("value"),
+            "footprint_name": comp.get("footprint_name"),
             "package": (comp.get("spec") or {}).get("package") or comp.get("supplier_footprint") or comp.get("footprint_name"),
             "part_class": part_class,
             "is_resistor": bool(comp.get("is_resistor")),
@@ -636,6 +745,10 @@ def create_plan(
                         and spec.get("resistance_ohms") is not None
                         and _resistances_equal(float(spec["resistance_ohms"]), float(cand["resistance_ohms"]), rel_tol)
                         and all(cand.get(f) is not None for f in required_fields)
+                        and not _find_blocked_keywords(
+                            [cand.get("mfr"), cand.get("resistor_type"), cand.get("description")],
+                            blocked_keywords,
+                        )
                         and (
                             spec.get("tolerance_fraction") is None
                             or float(cand["tolerance_fraction"]) <= float(spec["tolerance_fraction"]) + 1e-12
@@ -921,34 +1034,18 @@ def create_plan(
         }
     )
     ext_unit_fee = fee_for_part_class(profile, "extended") or 0.0
-    savings_formula = (
-        f"消除 {eliminated_cnt} 种扩展库唯一料号 × {ext_unit_fee:g} {profile.get('currency')}/种"
-        f" − 新增 {len(introduced_paid_reels)} 种收费料号 = {feeder_fee_saved:g} {profile.get('currency')}（仅计换料费，按单固定收取，不含阻容本体单价差）"
+    savings_formula = _format_savings_formula(
+        eliminated_cnt,
+        ext_unit_fee,
+        profile.get("currency"),
+        len(introduced_paid_reels),
+        feeder_fee_saved,
     )
-    alternative_profile_hint: dict[str, Any] | None = None
-    if profile.get("profile_id") == "jlc_cn_economy":
-        try:
-            std_profile = load_pricing_profile("jlc_cn_standard")
-            std_after = calculate_feeder_fees(list(after_unique_map.values()), std_profile)
-            std_total = float(std_after["estimated_feeder_fee_total"])
-            eco_after = float(after_fees["estimated_feeder_fee_total"])
-            if std_profile.get("currency") == profile.get("currency") and std_total < eco_after:
-                diff = round(eco_after - std_total, 4)
-                alternative_profile_hint = {
-                    "profile_id": "jlc_cn_standard",
-                    "estimated_feeder_fee_total": std_total,
-                    "currency": std_profile.get("currency"),
-                    "delta_vs_current_after": diff,
-                    "message": (
-                        f"当前扩展库料种占比较高：同 BOM 按 `jlc_cn_standard`（标准型，每料种参考 "
-                        f"{fee_for_part_class(std_profile, 'extended'):g} {std_profile.get('currency')}）"
-                        f"估算换料费为 {std_total:g} {std_profile.get('currency')}，低于经济型优化后的 "
-                        f"{eco_after:g} {profile.get('currency')}（差额 {diff:g} {profile.get('currency')}，"
-                        "实际下单请同时核对基础工程费/焊接费差异）。"
-                    ),
-                }
-        except (FileNotFoundError, ValueError):
-            alternative_profile_hint = None
+    alternative_profile_hint = _build_alternative_profile_hint(
+        profile,
+        list(after_unique_map.values()),
+        float(after_fees["estimated_feeder_fee_total"]),
+    )
 
     recommendation = "APPLY_VARIANT" if (planned_replacements and feeder_fee_saved > 0.0) else "KEEP_ORIGINAL"
     recommendation_text = (
@@ -969,7 +1066,7 @@ def create_plan(
     return {
         "schema_version": "0.1",
         "tool_version": __version__,
-        "planned_at": planned_at or datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
+        "planned_at": resolved_planned_at,
         "project": {
             "uuid": (scan_report.get("project") or {}).get("uuid"),
             "friendlyName": (scan_report.get("project") or {}).get("friendlyName"),
@@ -1052,8 +1149,19 @@ def verify_plan_targets_in_eda(
     allow_preferred = bool(plan["constraints"].get("allow_preferred", True))
     src_path = project_path or (plan.get("project") or {}).get("source_path")
 
-    with eda_session(cli_path, project_path=src_path, session_id=session_id, headless=headless) as (sid, _):
-        verified = fetch_lib_devices(cli_path, sid, target_ids, timeout_ms=45000)
+    if src_path is not None and session_id is None:
+        # Open an isolated throwaway copy so two-way sync never touches older .eprj3/.ecfg metadata on disk.
+        with temp_project_copy(src_path) as (_, ro_manifest):
+            with eda_session(
+                cli_path,
+                project_path=ro_manifest,
+                headless=headless,
+                reuse_existing=False,
+            ) as (sid, _):
+                verified = fetch_lib_devices(cli_path, sid, target_ids, timeout_ms=45000)
+    else:
+        with eda_session(cli_path, project_path=src_path, session_id=session_id, headless=headless) as (sid, _):
+            verified = fetch_lib_devices(cli_path, sid, target_ids, timeout_ms=45000)
 
     _apply_verified_lib_devices(
         plan,
@@ -1097,8 +1205,10 @@ def render_plan_markdown(plan: dict[str, Any]) -> str:
         for rep in reps:
             s = rep.get("source_spec") or {}
             t = rep.get("target") or {}
-            s_txt = f"{s.get('package')} {_format_ohms(s.get('resistance_ohms'))} ±{(s.get('tolerance_fraction') or 0)*100:g}% {s.get('power_mw'):g}mW {s.get('voltage_v'):g}V"
-            t_txt = f"{t.get('package')} {_format_ohms(t.get('resistance_ohms'))} ±{(t.get('tolerance_fraction') or 0)*100:g}% {t.get('power_mw'):g}mW {t.get('voltage_v'):g}V"
+            s_tol = _fmt_spec_num(s["tolerance_fraction"] * 100, "%") if s.get("tolerance_fraction") is not None else "?"
+            t_tol = _fmt_spec_num(t["tolerance_fraction"] * 100, "%") if t.get("tolerance_fraction") is not None else "?"
+            s_txt = f"{s.get('package') or '?'} {_format_ohms(s.get('resistance_ohms'))} ±{s_tol} {_fmt_spec_num(s.get('power_mw'), 'mW')} {_fmt_spec_num(s.get('voltage_v'), 'V')}"
+            t_txt = f"{t.get('package') or '?'} {_format_ohms(t.get('resistance_ohms'))} ±{t_tol} {_fmt_spec_num(t.get('power_mw'), 'mW')} {_fmt_spec_num(t.get('voltage_v'), 'V')}"
             lines.append(
                 f"| `{rep['designator']}` | `{rep['source_lcsc']}` | {s_txt} | `{t['lcsc']}` | {t.get('mfr') or '-'} | {t.get('part_class')} | {t_txt} |"
             )

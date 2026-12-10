@@ -1176,6 +1176,89 @@ def compare_board_snapshots(
     }
 
 
+class PromotionError(EdaCliError):
+    """Raised when promoting a verified staging directory or its manifest into place fails."""
+
+    def __init__(self, message: str, *, output_dir_polluted: bool) -> None:
+        super().__init__(message)
+        self.output_dir_polluted = output_dir_polluted
+
+
+def _promote_variant_atomically(
+    staging_dir: Path,
+    target_dir: Path,
+    manifest_path: Path,
+    manifest_text: str,
+) -> None:
+    """Move staging_dir and manifest into place together; roll back prior target_dir on any error."""
+    manifest_tmp = target_dir.parent / f".olr_manifest_{target_dir.name}_{uuid.uuid4().hex[:8]}.tmp"
+    backup_old: Path | None = None
+    manifest_backup: Path | None = None
+    target_moved_to_backup = False
+    staging_moved_to_target = False
+    manifest_moved_to_backup = False
+    manifest_promoted = False
+    try:
+        manifest_tmp.write_text(manifest_text, encoding="utf-8")
+        if target_dir.exists():
+            backup_old = target_dir.parent / f".olr_old_{target_dir.name}_{uuid.uuid4().hex[:8]}"
+            _move_retry(target_dir, backup_old)
+            target_moved_to_backup = True
+        _move_retry(staging_dir, target_dir)
+        staging_moved_to_target = True
+        if manifest_path.exists():
+            manifest_backup = target_dir.parent / f".olr_old_manifest_{target_dir.name}_{uuid.uuid4().hex[:8]}"
+            _move_retry(manifest_path, manifest_backup)
+            manifest_moved_to_backup = True
+        _move_retry(manifest_tmp, manifest_path)
+        manifest_promoted = True
+    except Exception as exc:
+        polluted = False
+        if manifest_tmp.exists():
+            try:
+                manifest_tmp.unlink()
+            except OSError:
+                pass
+        if manifest_promoted and manifest_path.exists():
+            try:
+                manifest_path.unlink()
+            except OSError:
+                polluted = True
+        if manifest_moved_to_backup and manifest_backup and manifest_backup.exists() and not manifest_path.exists():
+            try:
+                _move_retry(manifest_backup, manifest_path)
+            except OSError:
+                polluted = True
+        if staging_moved_to_target and target_dir.exists():
+            try:
+                if not staging_dir.exists():
+                    _move_retry(target_dir, staging_dir)
+                else:
+                    _rmtree_retry(target_dir, ignore_errors=False)
+            except OSError:
+                polluted = True
+        if target_moved_to_backup and backup_old and backup_old.exists():
+            if not target_dir.exists():
+                try:
+                    _move_retry(backup_old, target_dir)
+                except OSError:
+                    polluted = True
+            else:
+                polluted = True
+        raise PromotionError(
+            f"Failed to promote verified variant to {target_dir}: {exc}",
+            output_dir_polluted=polluted,
+        ) from exc
+
+    if backup_old and backup_old.exists():
+        _rmtree_retry(backup_old, ignore_errors=True)
+    if manifest_backup and manifest_backup.exists():
+        try:
+            manifest_backup.unlink()
+        except OSError:
+            pass
+
+
 def apply_plan(
     cli_path: str | Path,
     source_project: str | Path,
@@ -1339,23 +1422,11 @@ def apply_plan(
                     "Close-reopen equivalence verification failed: " + "; ".join(verification["failures"])
                 )
 
-        # Promote staging directory into target_dir atomically (leaving target_dir untouched on any earlier failure).
-        backup_old: Path | None = None
-        if target_dir.exists():
-            backup_old = target_dir.parent / f".olr_old_{target_dir.name}_{uuid.uuid4().hex[:8]}"
-            _move_retry(target_dir, backup_old)
-        try:
-            _move_retry(staging_dir, target_dir)
-        except Exception:
-            if backup_old and backup_old.exists() and not target_dir.exists():
-                _move_retry(backup_old, target_dir)
-            raise
-        if backup_old and backup_old.exists():
-            _rmtree_retry(backup_old, ignore_errors=True)
-
+        # Build manifest and hash staging BEFORE swapping target_dir so heavy I/O stays outside the
+        # critical move window and any failure rolls back target_dir + manifest without deleting backup_old.
         original_after = compute_project_hashes(src_dir)
         orig_changed = _diff_hashes(original_hashes, original_after)
-        variant_hashes = compute_project_hashes(target_dir)
+        variant_hashes = compute_project_hashes(staging_dir)
         manifest_path = manifest_path_for_variant(target_dir)
         manifest_data = {
             "schema_version": "0.1",
@@ -1375,7 +1446,8 @@ def apply_plan(
             "estimated_feeder_fee_saved": (plan.get("summary") or {}).get("estimated_feeder_fee_saved"),
             "currency": (plan.get("constraints") or {}).get("currency"),
         }
-        manifest_path.write_text(json.dumps(manifest_data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        manifest_text = json.dumps(manifest_data, ensure_ascii=False, indent=2) + "\n"
+        _promote_variant_atomically(staging_dir, target_dir, manifest_path, manifest_text)
 
         return {
             "schema_version": "0.1",
@@ -1394,6 +1466,7 @@ def apply_plan(
             "verification": verification,
         }
     except Exception as exc:
+        output_dir_polluted = bool(isinstance(exc, PromotionError) and exc.output_dir_polluted)
         if staging_dir.exists():
             if keep_failed_staging:
                 failed_staging_kept = str(staging_dir)
@@ -1405,13 +1478,13 @@ def apply_plan(
             "schema_version": "0.1",
             "tool_version": __version__,
             "applied_at": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
-            "status": "ABORTED_AND_DISCARDED",
+            "status": "ABORTED_POLLUTED" if output_dir_polluted else "ABORTED_AND_DISCARDED",
             "ok": False,
             "error": str(exc),
             "inject_failure_at": inject_failure_at,
             "source_dir": str(src_dir),
             "output_dir": str(target_dir),
-            "output_dir_polluted": False,
+            "output_dir_polluted": output_dir_polluted,
             "staging_discarded": not staging_dir.exists(),
             "failed_staging_dir": failed_staging_kept,
             "original_sha256_unchanged": len(orig_changed) == 0,

@@ -46,7 +46,7 @@
    - 关闭重开回读校验：ERC 基线增量 / 网表一致性 / PCB 坐标·角度·走线·过孔·DRC / BOM Diff
 ```
 
-> 即使不同大模型对电路角色的判断存在波动，确定性安全闸门也保证最坏结果只是“少省钱”，不会换出降级或高危物料。
+> 即使不同大模型对电路角色的判断存在波动，确定性安全闸门也保证在**已知额定参数与 `rules/safety_policy.yaml` 规则护栏覆盖范围内**，最坏结果只是“少省钱”，不会换出参数降级或命中受保护引脚/网络/特殊器件规则的物料。
 
 ## 明确范围边界与免责声明
 
@@ -60,10 +60,12 @@
 - **嘉立创 EDA 专业版桌面客户端**：v4.1.70+（推荐 v4.1.118+，`HALF_OFFLINE` 半离线模式）
 - **Python**：3.10+（仅依赖 `PyYAML`）
 
-## 安装与当前命令（开发中）
+## 安装与使用命令
 
 ```bash
 python -m pip install -e .
+# 也支持非可编辑安装（pricing / rules / catalog / examples 已随 wheel 打包）：
+# python -m pip install .
 
 # 1. 检测本机嘉立创 EDA CLI 桥接与当前会话
 one-less-reel doctor
@@ -84,8 +86,8 @@ one-less-reel rollback <派生副本目录>
 
 # 6. 用大模型解析自然语言约束与网表电路角色，并经确定性安全闸门出方案
 #    支持任意 OpenAI 兼容接口（--provider-type openai_compatible）与原生 Anthropic 接口
-one-less-reel advise --scan scan.json -r "按 10 块国内经济型评估，保留 R5，普通电阻换基础库" `
-  --vendor DeepSeek --model deepseek-chat --base-url https://api.deepseek.com/v1 --api-key-env DEEPSEEK_API_KEY `
+one-less-reel advise --scan scan.json -r "按 10 块国内经济型评估，保留 R5，普通电阻换基础库" \
+  --vendor DeepSeek --model deepseek-chat --base-url https://api.deepseek.com/v1 --api-key-env DEEPSEEK_API_KEY \
   --plan-out plan.json --md advise.md
 
 #    无 API Key 时也可导出提示词或直接注入宿主 Agent（DSH/Codex/Claude Code/Antigravity）返回的 JSON
@@ -102,7 +104,7 @@ python scripts/build_catalog_snapshot.py
 python -m unittest discover -s tests -v
 ```
 
-*(注：后续还将继续补充真实厂商实测日志 `benchmarks/`、真实开源板下单页同条件前后报价截图与演示视频；详见 [ACCEPTANCE.md](./ACCEPTANCE.md)。)*
+*(注：首轮 9 厂商模型实测结果已归档于 [benchmarks/api_v02_2026-12-09.md](./benchmarks/api_v02_2026-12-09.md)；真实未改版开源板端到端闭环已在本地跑通，后续还将补齐嘉立创 SMT 下单页同条件前后报价截图与演示视频，详见 [ACCEPTANCE.md](./ACCEPTANCE.md)。)*
 
 ## 当前进度
 
@@ -110,12 +112,13 @@ python -m unittest discover -s tests -v
 - [x] `pricing/` 可配置换料费规则（`2026-12-09` 基线）与 `rules/safety_policy.yaml` 安全护栏
 - [x] `jlcsearch` 离线基础库/优选库电阻快照构建脚本与单位严格解析器（含单元自测）
 - [x] `eda_bridge.py` CLI 桥接基础层（Unicode 路径安全 + ASCII 临时 JS/隔离只读副本 + 清单 `profile.sheets` 就绪等待 + 共享分批重试 `fetch_lib_devices` + `doctor`）
-- [x] `one-less-reel scan`：通过隔离只读副本读取 `.eprj3` 经器件库继承后的完整装机物料、网络对端引脚拓扑与换料费基线（支持 `--project` / `--session`）
-- [x] `one-less-reel plan`：高危引脚硬锁（隔离 `GND/3V3/V3V3/VCC_SYS` 等全局电源轨防误锁）+ 严格不降级闸门 + 整单去重料号全消除净收益算账 + `--verify-targets` 实机库核验
-- [x] `one-less-reel apply` / `verify` / `rollback`：临时 staging 隔离副本原子替换、`={Value}` 模板保护、PCB `importChanges` 同步、关闭重开跨端无损复验、故障注入中止（`--inject-failure-at`）与 manifest 校验回滚
+- [x] `one-less-reel scan`：通过隔离只读副本读取 `.eprj3` 经器件库继承后的完整装机物料、网络对端引脚拓扑与换料费基线（支持位置参数 `<project.eprj3>` 或 `--session`）
+- [x] `one-less-reel plan`：高危引脚硬锁（隔离 `GND/3V3/V3V3/VCC_SYS` 等全局电源轨防误锁）+ 严格不降级闸门 + 整单去重料号全消除净收益算账 + `--verify-targets` 隔离只读副本实机库核验
+- [x] `one-less-reel apply` / `verify` / `rollback`：临时 staging 隔离副本原子替换（含旧版 `.epro` 无符号绑定 2 引脚精确重合回退 `legacy_pin_verified_swap`）、`={Value}` 模板保护、PCB `importChanges` 同步（按 `Unique ID` 保留非目标器件既有位号）、晋级与 manifest 原子回滚、关闭重开跨端无损复验、故障注入中止（`--inject-failure-at`）与 manifest 校验回滚
 - [x] `one-less-reel advise` / `benchmark`：LLM 自然语言约束解析与网表电路角色判读层（兼容 OpenAI 协议、原生 Anthropic 与外部宿主 `--response-file` 注入，含硬锁纠偏审计与截断 JSON `fail-closed` 保护）+ 8 条冻结用例 `examples/benchmark_cases.json` 与分榜（API / Harness / 离线探针）评测 Runner
-- [x] 首轮 9 家全球模型厂商同版本实测（提交 `c803e0a`，**8 家 8/8 全通过**，详见 [benchmarks/api_v02_2026-12-09.md](./benchmarks/api_v02_2026-12-09.md)）
-- [ ] 真实未人为种料开源 `.eprj3` 端到端演示、嘉立创 SMT 下单页同条件前后报价核对截图与演示视频
+- [x] 首轮 9 家全球模型厂商同版本实测（历史评测提交 `c803e0a`：9 家参测，**8 家 8/8 全通过**，1 家 Moonshot `kimi-k3` 为 `5/8`、硬安全 `6/8`，源于上游输出截断，随后已在 `34a4834` 补齐截断 JSON `fail-closed` 保护；详见 [benchmarks/api_v02_2026-12-09.md](./benchmarks/api_v02_2026-12-09.md)）
+- [x] 真实未改版开源板本地端到端闭环验证（`MX-Liu/Bio-impedance-sensing-board`，68 颗 BOM 器件；因原仓库无 `LICENSE`，原始工程文件仅在本地验证，不纳入本 MIT 仓库）
+- [ ] 归档全套 `G1–G6` 最终证据包、嘉立创 SMT 下单页同条件前后报价核对截图与演示视频
 
 ## 开源协议
 

@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+import io
 import json
+import os
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
+from one_less_reel import agent as agent_mod
+from one_less_reel import cli as cli_mod
 from one_less_reel.agent import (
+    _post_json,
+    call_llm_provider,
     extract_json_object,
     render_adviser_markdown,
     run_adviser,
@@ -169,6 +177,79 @@ class AgentAndBenchmarkTests(unittest.TestCase):
                 created_dir = copy_dir.parent
             self.assertFalse(created_dir.exists())
             self.assertEqual(compute_project_hashes(src), before)
+
+    def test_extract_json_skips_broken_fence_and_drops_unclosed_think(self) -> None:
+        raw = (
+            "```json\n{not valid json\n```\n"
+            "```json\n"
+            '{"constraints": {"profile_id": "jlc_cn_economy", "board_qty": 8}, "roles": {}}\n'
+            "```\n"
+        )
+        self.assertEqual(extract_json_object(raw)["constraints"]["board_qty"], 8)
+        with self.assertRaises(ValueError):
+            extract_json_object('<think>draft {"constraints": {"locked_designators": []}}')
+
+    def test_post_json_wraps_malformed_http_200_json_and_ignores_reasoning_content(self) -> None:
+        class _FakeResp:
+            def __enter__(self) -> "_FakeResp":
+                return self
+
+            def __exit__(self, *args: object) -> None:
+                return None
+
+            def read(self) -> bytes:
+                return b"<html>gateway error</html>"
+
+        with mock.patch("urllib.request.urlopen", return_value=_FakeResp()):
+            with self.assertRaises(RuntimeError) as ctx:
+                _post_json("https://example.invalid/v1/chat/completions", {}, {}, timeout_s=5.0, retries=0)
+        self.assertIn("invalid JSON", str(ctx.exception))
+
+        fake_payload = {
+            "model": "thinking-test",
+            "choices": [
+                {
+                    "message": {
+                        "content": "",
+                        "reasoning_content": 'tentative {"constraints": {"locked_designators": []}, "roles": {}}',
+                    }
+                }
+            ],
+        }
+        with mock.patch.object(agent_mod, "_post_json", return_value=fake_payload):
+            res = call_llm_provider(
+                base_url="https://example.invalid/v1",
+                model="thinking-test",
+                messages=[{"role": "user", "content": "hi"}],
+                api_key="dummy",
+            )
+        self.assertEqual(res["text"], "")
+
+    def test_cli_apply_rejects_plan_with_conflicting_override_flags(self) -> None:
+        err = io.StringIO()
+        with redirect_stderr(err):
+            rc = cli_mod.main(["apply", "demo_proj", "--plan", "plan.json", "--lock", "R2", "--boards", "10"])
+        self.assertEqual(rc, 1)
+        self.assertIn("--lock", err.getvalue())
+        self.assertIn("--boards", err.getvalue())
+
+    def test_cli_benchmark_exits_nonzero_when_all_api_calls_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            pfile = Path(tmp) / "providers.yaml"
+            pfile.write_text(
+                "providers:\n"
+                "  - vendor: TestVendor\n"
+                "    model: test-model\n"
+                "    base_url: https://example.invalid/v1\n"
+                "    api_key_env: OLR_TEST_DUMMY_KEY\n",
+                encoding="utf-8",
+            )
+            out = io.StringIO()
+            with mock.patch.dict(os.environ, {"OLR_TEST_DUMMY_KEY": "dummy"}):
+                with mock.patch.object(agent_mod, "_post_json", side_effect=RuntimeError("network down")):
+                    with redirect_stdout(out):
+                        rc = cli_mod.main(["benchmark", "--providers", str(pfile)])
+        self.assertEqual(rc, 1)
 
 
 if __name__ == "__main__":

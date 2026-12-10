@@ -597,7 +597,7 @@ def eda_session(
     active = get_active_user_session(cli_path)
     if not active or not active.get("sessionId"):
         raise EdaCliError(
-            "No alive JLCEDA Pro session found. Open a project in JLCEDA Pro or pass --project <path.eprj3>."
+            "No alive JLCEDA Pro session found. Open a project in JLCEDA Pro or pass <path.eprj3>."
         )
     yield str(active["sessionId"]), False
 

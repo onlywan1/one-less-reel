@@ -57,6 +57,7 @@ CRITICAL_ROLES = frozenset(
 )
 
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.IGNORECASE | re.DOTALL)
+_UNCLOSED_THINK_RE = re.compile(r"<think>.*$", re.IGNORECASE | re.DOTALL)
 _FENCE_JSON_RE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.IGNORECASE | re.DOTALL)
 
 SYSTEM_PROMPT = """\
@@ -176,7 +177,10 @@ def extract_json_object(raw_text: str) -> dict[str, Any]:
     """Extract the first valid JSON object from an LLM response (tolerates <think> and code fences)."""
     if not isinstance(raw_text, str) or not raw_text.strip():
         raise ValueError("Empty LLM response text.")
-    cleaned = _THINK_BLOCK_RE.sub("", raw_text).strip()
+    cleaned = _THINK_BLOCK_RE.sub("", raw_text)
+    cleaned = _UNCLOSED_THINK_RE.sub("", cleaned).strip()
+    if not cleaned:
+        raise ValueError("Empty LLM response text after removing <think> block.")
 
     try:
         parsed = json.loads(cleaned)
@@ -185,9 +189,11 @@ def extract_json_object(raw_text: str) -> dict[str, Any]:
     except json.JSONDecodeError:
         pass
 
-    fence = _FENCE_JSON_RE.search(cleaned)
-    if fence:
-        parsed = json.loads(fence.group(1))
+    for fence in _FENCE_JSON_RE.finditer(cleaned):
+        try:
+            parsed = json.loads(fence.group(1))
+        except json.JSONDecodeError:
+            continue
         if isinstance(parsed, dict):
             return parsed
 
@@ -451,9 +457,8 @@ def call_llm_provider(
         text = "\n".join(str(part.get("text") or "") for part in content if isinstance(part, dict))
     else:
         text = str(content or "")
-    if not text.strip() and msg.get("reasoning_content"):
-        # Some thinking endpoints return empty content if max_tokens is consumed by reasoning_content.
-        text = str(msg.get("reasoning_content") or "")
+    # Do not scrape raw `reasoning_content` when final `content` is empty (e.g. token cutoff);
+    # returning empty text lets `run_adviser` fail closed instead of adopting a mid-thought draft JSON.
     return {
         "text": text,
         "model_reported": data.get("model") or model,
@@ -491,7 +496,10 @@ def _post_json(
                 continue
             reason = getattr(exc, "reason", exc)
             raise RuntimeError(f"LLM API connection error to {host}: {reason}") from None
-    parsed = json.loads(raw)
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"LLM API returned invalid JSON from {host}: {exc}") from None
     if not isinstance(parsed, dict):
         raise RuntimeError(f"Unexpected non-object JSON payload from {host}")
     return parsed

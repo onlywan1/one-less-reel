@@ -16,5 +16,25 @@ dependencies = [
 [project.scripts]
 one-less-reel = "one_less_reel.cli:main"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.setuptools]
+include-package-data = false
+packages = [
+    "one_less_reel",
+    "one_less_reel._pkg_pricing",
+    "one_less_reel._pkg_rules",
+    "one_less_reel._pkg_catalog",
+    "one_less_reel._pkg_examples",
+]
+
+[tool.setuptools.package-dir]
+one_less_reel = "src/one_less_reel"
+"one_less_reel._pkg_pricing" = "pricing"
+"one_less_reel._pkg_rules" = "rules"
+"one_less_reel._pkg_catalog" = "catalog"
+"one_less_reel._pkg_examples" = "examples"
+
+[tool.setuptools.package-data]
+"one_less_reel._pkg_pricing" = ["*.yaml"]
+"one_less_reel._pkg_rules" = ["*.yaml"]
+"one_less_reel._pkg_catalog" = ["*.json"]
+"one_less_reel._pkg_examples" = ["*.json"]

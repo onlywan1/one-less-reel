@@ -8,18 +8,13 @@ from typing import Any
 
 import yaml
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_PRICING_DIR = REPO_ROOT / "pricing"
+from .resources import resolve_data_dir
+
 KNOWN_CLASSES = ("basic", "preferred", "extended", "unknown")
 
 
 def resolve_pricing_dir(explicit_dir: str | Path | None = None) -> Path:
-    if explicit_dir:
-        return Path(explicit_dir).expanduser().resolve()
-    cwd_dir = Path.cwd() / "pricing"
-    if cwd_dir.is_dir():
-        return cwd_dir
-    return DEFAULT_PRICING_DIR
+    return resolve_data_dir("pricing", explicit_dir)
 
 
 def load_pricing_profile(profile_ref: str | Path = "jlc_cn_economy") -> dict[str, Any]:

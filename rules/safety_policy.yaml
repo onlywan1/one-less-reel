@@ -75,5 +75,5 @@ hard_lock_pin_name_patterns:
 
 # 若电阻任一端网络名命中以下正则，同样硬锁
 hard_lock_net_name_patterns:
-  - "(^|_)(FB|VFB|ADJ|COMP|CC1|CC2|PROG|ISET|ISENSE|CS|XTAL|OSC|HSE|LSE|VREF|RF|ANT)($|_)"
+  - "(^|_)(FB|VFB|FEEDBACK|ADJ|COMP|CC1|CC2|PROG|ISET|ISENSE|CS|XTAL|OSC|HSE|LSE|VREF|RF|ANT)($|_)"
   - "(^|_)(USB_?D[PM]|D_?[PN])($|_)"

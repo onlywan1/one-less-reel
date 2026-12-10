@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 from one_less_reel.spec_parser import (
+    extract_resistor_spec_from_eda_props,
     extract_resistor_spec_from_jlcsearch,
     normalize_package,
     parse_power_mw,
@@ -152,6 +153,33 @@ class SpecParserTests(unittest.TestCase):
         spec = extract_resistor_spec_from_jlcsearch(ambiguous)
         self.assertIsNone(spec["power_mw"])
         self.assertIsNone(spec["voltage_v"])
+
+    def test_overload_voltage_never_promoted_to_working_voltage(self) -> None:
+        jlc_row = {
+            "lcsc": 888888,
+            "package": "0402",
+            "resistance": 1000,
+            "tolerance_fraction": 0.01,
+            "description": "1kΩ ±1% 62.5mW; Overload Voltage (Max): 100V",
+            "attributes": json.dumps({"Power(Watts)": "62.5mW", "Overload Voltage (Max)": "100V"}),
+        }
+        spec_jlc = extract_resistor_spec_from_jlcsearch(jlc_row)
+        self.assertEqual(spec_jlc["overload_voltage_v"], 100.0)
+        self.assertIsNone(spec_jlc["voltage_v"])
+
+        spec_eda = extract_resistor_spec_from_eda_props(
+            {
+                "Supplier Part": "C888888",
+                "Supplier Footprint": "0402",
+                "Value": "1kΩ",
+                "Tolerance": "±1%",
+                "Power": "62.5mW",
+                "最大过载电压": "100V",
+                "Description": "阻值: 1kΩ; 最大过载电压: 100V",
+            }
+        )
+        self.assertEqual(spec_eda["overload_voltage_v"], 100.0)
+        self.assertIsNone(spec_eda["voltage_v"])
 
 
 @unittest.skipUnless(SNAPSHOT_PATH.is_file(), "offline resistor snapshot not built yet")

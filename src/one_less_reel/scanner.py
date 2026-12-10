@@ -563,7 +563,7 @@ def build_scan_report(
                 "is_resistor": any(m["is_resistor"] for m in members),
                 "qty_per_board": len(members),
                 "designators": [m["designator"] for m in members],
-                "resistor_spec": first["spec"] if first["is_resistor"] else None,
+                "resistor_spec": next((m["spec"] for m in members if m["is_resistor"]), None),
             }
         )
 

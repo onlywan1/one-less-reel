@@ -253,8 +253,17 @@ def _extract_power_from_description(description: str) -> float | None:
     return None
 
 
+_OVERLOAD_LABEL_RE = re.compile(r"(?:overload\s*voltage|过载电压)", re.IGNORECASE)
+
+
 def _extract_voltage_from_description(description: str) -> float | None:
-    matches = [parse_voltage_v(m.group(1)) for m in _VOLTAGE_DESC_RE.finditer(description)]
+    filtered_segments = [
+        seg for seg in re.split(r"[;；\n]+", description) if not _OVERLOAD_LABEL_RE.search(seg)
+    ]
+    cleaned = "; ".join(filtered_segments)
+    if not cleaned:
+        return None
+    matches = [parse_voltage_v(m.group(1)) for m in _VOLTAGE_DESC_RE.finditer(cleaned)]
     valid = [m for m in matches if m is not None]
     if not valid:
         return None
@@ -499,14 +508,13 @@ def extract_resistor_spec_from_eda_props(
         _first_attr(merged, ("Overload Voltage (Max)", "Max Overload Voltage", "最大过载电压", "过载电压"))
     )
     desc_v = _extract_voltage_from_description(description)
+    # Never promote max overload voltage (often 2x rated working voltage) into continuous voltage_v.
     if working_v is not None and overload_v is not None:
         voltage_v = min(working_v, overload_v)
     elif working_v is not None:
         voltage_v = working_v
     elif desc_v is not None:
         voltage_v = desc_v
-    elif overload_v is not None:
-        voltage_v = overload_v
     else:
         voltage_v = None
 
@@ -623,14 +631,13 @@ def extract_resistor_spec_from_jlcsearch(row: dict[str, Any]) -> dict[str, Any]:
     overload_v = parse_voltage_v(_first_attr(attrs, ("Overload Voltage (Max)", "Max Overload Voltage")))
     desc_v = _extract_voltage_from_description(description)
 
+    # Never promote max overload voltage (often 2x rated working voltage) into continuous voltage_v.
     if working_v is not None and overload_v is not None:
         voltage_v = min(working_v, overload_v)
     elif working_v is not None:
         voltage_v = working_v
     elif desc_v is not None:
         voltage_v = desc_v
-    elif overload_v is not None:
-        voltage_v = overload_v
     else:
         voltage_v = None
 

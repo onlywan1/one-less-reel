@@ -506,6 +506,70 @@ class PlannerScenariosTests(unittest.TestCase):
         self.assertEqual(hint["profile_id"], "jlc_cn_standard")
         self.assertEqual(hint["estimated_feeder_fee_total"], 24.0)
 
+    def test_feedback_net_hard_locked_and_staleness_warning_emitted(self) -> None:
+        raw = _make_raw_scan(
+            {
+                "r_fb": _make_resistor_node("r_fb", "R1", "C60010", "EXT_10K", "10kΩ", "BUCK_FEEDBACK_NET", "GND"),
+            }
+        )
+        plan = create_plan(
+            build_scan_report(raw),
+            profile_ref="jlc_cn_economy",
+            planned_at="2027-06-01T12:00:00+08:00",
+        )
+        self.assertEqual(plan["decisions"][0]["status"], "REJECTED_SAFETY")
+        self.assertTrue(any("超过 90 天" in w for w in plan["warnings"]))
+
+    def test_apply_verified_lib_devices_refreshes_formula_and_profile_hint(self) -> None:
+        from one_less_reel.planner import _apply_verified_lib_devices, load_safety_policy
+
+        raw = _make_raw_scan(
+            {
+                "r1": _make_resistor_node("r1", "R1", "C60011", "EXT_1K", "1kΩ", "LED1_A", "GND", voltage="50V"),
+                "r2": _make_resistor_node("r2", "R2", "C60012", "EXT_10K", "10kΩ", "LED2_A", "GND", voltage="50V"),
+            }
+        )
+        plan = create_plan(build_scan_report(raw), profile_ref="jlc_cn_economy")
+        self.assertEqual(plan["summary"]["estimated_feeder_fee_saved"], 40.0)
+        self.assertIsNone(plan["summary"]["alternative_profile_hint"])
+        # Reject every planned target during live verification -> 40 CNY economy > 16 CNY standard.
+        _apply_verified_lib_devices(plan, {}, load_safety_policy(), allow_preferred=True)
+        self.assertEqual(plan["summary"]["estimated_feeder_fee_saved"], 0.0)
+        self.assertIn("消除 0 种扩展库唯一料号", plan["summary"]["savings_formula"])
+        hint = plan["summary"]["alternative_profile_hint"]
+        self.assertIsNotNone(hint)
+        self.assertEqual(hint["estimated_feeder_fee_total"], 16.0)
+
+    def test_verify_plan_targets_in_eda_opens_isolated_temp_copy(self) -> None:
+        import contextlib
+        import tempfile
+        from unittest import mock
+        from one_less_reel import planner as planner_mod
+
+        raw = _make_raw_scan(
+            {"r1": _make_resistor_node("r1", "R1", "C60011", "EXT_1K", "1kΩ", "LED1_A", "GND", voltage="50V")}
+        )
+        plan = create_plan(build_scan_report(raw), profile_ref="jlc_cn_economy")
+        with tempfile.TemporaryDirectory() as tmp:
+            orig_dir = Path(tmp) / "orig"
+            orig_dir.mkdir()
+            orig_manifest = orig_dir / "board.eprj3"
+            orig_manifest.write_text("{}", encoding="utf-8")
+            seen_paths: list[Path | None] = []
+
+            @contextlib.contextmanager
+            def fake_session(_cli: Any, *, project_path: Any = None, **_kwargs: Any) -> Any:
+                seen_paths.append(Path(project_path) if project_path is not None else None)
+                yield "sid-test", True
+
+            with mock.patch.object(planner_mod, "eda_session", side_effect=fake_session):
+                with mock.patch.object(planner_mod, "fetch_lib_devices", return_value={}):
+                    planner_mod.verify_plan_targets_in_eda("fake-cli", plan, project_path=orig_manifest)
+
+            self.assertEqual(len(seen_paths), 1)
+            self.assertIsNotNone(seen_paths[0])
+            self.assertNotEqual(seen_paths[0].resolve(), orig_manifest.resolve())
+
 
 if __name__ == "__main__":
     unittest.main()

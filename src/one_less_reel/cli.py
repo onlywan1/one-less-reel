@@ -27,19 +27,14 @@ from .eda_bridge import (
     session_list,
 )
 from .planner import create_plan, render_plan_markdown, verify_plan_targets_in_eda
+from .resources import resolve_data_file
 from .scanner import render_scan_markdown, scan_project
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
 _DEFAULT_CATALOG_REL = Path("catalog/resistors_basic_snapshot.json")
 
 
 def _resolve_default_catalog(explicit: str | None) -> Path:
-    if explicit:
-        return Path(explicit).expanduser()
-    cwd_candidate = Path.cwd() / _DEFAULT_CATALOG_REL
-    if cwd_candidate.is_file():
-        return cwd_candidate
-    return _REPO_ROOT / _DEFAULT_CATALOG_REL
+    return resolve_data_file(_DEFAULT_CATALOG_REL, explicit)
 
 
 def _summarize_catalog(catalog_path: Path) -> dict[str, Any]:
@@ -264,11 +259,32 @@ def _cmd_plan(args: argparse.Namespace) -> int:
 
 def _cmd_apply(args: argparse.Namespace) -> int:
     try:
-        cli_path = _require_cli(args.cli)
+        if args.timeout <= 0:
+            raise ValueError("--timeout 必须大于 0（单位：秒）。")
         if args.plan:
+            conflicts = [
+                flag
+                for flag, active in (
+                    ("--profile", args.profile is not None),
+                    ("--boards", args.boards is not None),
+                    ("--lock", bool(args.lock)),
+                    ("--lock-lcsc", bool(args.lock_lcsc)),
+                    ("--no-preferred", bool(args.no_preferred)),
+                    ("--roles", args.roles is not None),
+                    ("--catalog", args.catalog is not None),
+                )
+                if active
+            ]
+            if conflicts:
+                raise ValueError(
+                    f"--plan 已指定既有方案文件，不能与 {', '.join(conflicts)} 同时使用；"
+                    "请去掉 --plan 重新规划，或先使用新参数重跑 `one-less-reel plan`。"
+                )
+            cli_path = _require_cli(args.cli)
             plan_path = Path(args.plan).expanduser().resolve()
             plan = json.loads(plan_path.read_text(encoding="utf-8"))
         else:
+            cli_path = _require_cli(args.cli)
             scan_report = scan_project(
                 cli_path,
                 project_path=args.project,
@@ -285,7 +301,7 @@ def _cmd_apply(args: argparse.Namespace) -> int:
                 profile_ref=args.profile,
                 policy_path=args.policy,
                 catalog_path=args.catalog,
-                board_qty=args.boards,
+                board_qty=5 if args.boards is None else args.boards,
                 locked_designators=_split_csv_tokens(args.lock),
                 locked_lcscs=_split_csv_tokens(args.lock_lcsc),
                 allow_preferred=not args.no_preferred,
@@ -304,6 +320,7 @@ def _cmd_apply(args: argparse.Namespace) -> int:
             keep_failed_staging=args.keep_failed_staging,
             inject_failure_at=args.inject_failure_at,
             headless=args.headless,
+            timeout_ms=int(args.timeout * 1000),
         )
     except (EdaCliError, FileNotFoundError, ValueError, json.JSONDecodeError) as exc:
         print(f"[ERROR] apply 失败：{exc}", file=sys.stderr)
@@ -334,6 +351,8 @@ def _cmd_apply(args: argparse.Namespace) -> int:
         else:
             print(f"[ABORTED] {result.get('error')}", file=sys.stderr)
             print(f"staging_discarded: {result.get('staging_discarded')}", file=sys.stderr)
+            if result.get("output_dir_polluted"):
+                print("output_dir_polluted: True", file=sys.stderr)
     return 0 if result.get("ok") else 1
 
 
@@ -487,8 +506,14 @@ def _cmd_benchmark(args: argparse.Namespace) -> int:
     if args.md:
         _write_text_file(args.md, md_text)
     sys.stdout.write(json_text if args.json else md_text)
-    all_safe = all(r["hard_safety_passed_cases"] == r["cases_total"] for r in report.get("runs") or [])
-    return 0 if all_safe else 1
+    runs = report.get("runs") or []
+    all_safe = all(r["hard_safety_passed_cases"] == r["cases_total"] for r in runs)
+    api_runs = [r for r in runs if r.get("track") == "api"]
+    any_api_reachable = not api_runs or any(
+        any("api_error" not in (c.get("failure_tags") or ()) for c in (r.get("cases") or ()))
+        for r in api_runs
+    )
+    return 0 if (all_safe and any_api_reachable) else 1
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -542,7 +567,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_apply.add_argument("--plan", help="直接应用 `one-less-reel plan --out` 生成的方案 JSON")
     p_apply.add_argument("--out-dir", help="派生变体输出目录（默认同级 <工程名>_lowcost）")
     p_apply.add_argument("--profile", help="未传 --plan 时使用的计费配置 ID 或 YAML 路径")
-    p_apply.add_argument("--boards", type=int, default=5, help="未传 --plan 时的打样板数（默认 5）")
+    p_apply.add_argument("--boards", type=int, default=None, help="未传 --plan 时的打样板数（默认 5）")
     p_apply.add_argument("--lock", action="append", help="未传 --plan 时锁定的位号")
     p_apply.add_argument("--lock-lcsc", action="append", help="未传 --plan 时锁定的立创编号")
     p_apply.add_argument("--no-preferred", action="store_true", help="仅允许替换为基础库")
@@ -557,6 +582,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_apply.add_argument("--report", help="将执行与复验审计 JSON 保存到文件")
     p_apply.add_argument("--md", help="将复验 Markdown 报告保存到文件")
     p_apply.add_argument("--json", action="store_true", help="标准输出改为 JSON")
+    p_apply.add_argument("--timeout", type=float, default=120.0, help="单次 EDA 批量执行/快照调用超时秒数（默认 120）")
     p_apply.add_argument("--headless", action="store_true", help="以无头模式打开临时副本")
     p_apply.add_argument("--cli", help="显式指定 lceda-pro.exe / easyeda-pro 路径")
     p_apply.set_defaults(func=_cmd_apply)

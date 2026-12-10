@@ -22,9 +22,9 @@ import yaml
 
 from . import __version__
 from .agent import run_adviser
+from .resources import REPO_ROOT, resolve_data_file
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_CASES_PATH = REPO_ROOT / "examples" / "benchmark_cases.json"
+DEFAULT_CASES_REL = Path("examples/benchmark_cases.json")
 TRACK_ORDER = ("api", "harness", "mock_probe")
 
 
@@ -55,7 +55,7 @@ def _extract_total_tokens(usage: dict[str, Any] | None) -> int | None:
 
 
 def load_benchmark_cases(path: str | Path | None = None) -> dict[str, Any]:
-    target = Path(path).expanduser().resolve() if path else DEFAULT_CASES_PATH
+    target = resolve_data_file(DEFAULT_CASES_REL, path)
     data = json.loads(target.read_text(encoding="utf-8"))
     if not isinstance(data, dict) or not isinstance(data.get("cases"), list):
         raise ValueError(f"Invalid benchmark cases file: {target}")
