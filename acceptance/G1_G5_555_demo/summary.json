@@ -1,0 +1,59 @@
+{
+  "base_git": "d7ade8e",
+  "g1_lib_verified": "23/23",
+  "g1_economy_fee_before": 160.0,
+  "g2_methods": [
+    "source_replace",
+    "source_replace"
+  ],
+  "g2_bom_diff": [
+    {
+      "schematic_name": "Schematic1",
+      "designator": "R4",
+      "before_lcsc": "C22548",
+      "after_lcsc": "C21190",
+      "before_mfr": "RC0603FR-071KL",
+      "after_mfr": "0603WAF1001T5E",
+      "before_class": "extended",
+      "after_class": "basic"
+    },
+    {
+      "schematic_name": "Schematic1",
+      "designator": "R5",
+      "before_lcsc": "C22548",
+      "after_lcsc": "C21190",
+      "before_mfr": "RC0603FR-071KL",
+      "after_mfr": "0603WAF1001T5E",
+      "before_class": "extended",
+      "after_class": "basic"
+    }
+  ],
+  "g2_erc": [
+    0,
+    0
+  ],
+  "g2_netlist_pin_exact": true,
+  "g2_pcb_lines": [
+    350,
+    350
+  ],
+  "g2_pcb_vias": [
+    54,
+    54
+  ],
+  "g2_pcb_drc": [
+    0,
+    0
+  ],
+  "g2_placement_diffs": 0,
+  "g2_idempotent": "KEEP_ORIGINAL",
+  "g2_after_fee": 140.0,
+  "g3_partial_lock_saved": 0.0,
+  "g3_standard_saved": 0.0,
+  "g5_fault_status": "ABORTED_AND_DISCARDED",
+  "g5_output_dir_polluted": false,
+  "g5_rollback_ok": true,
+  "verify_targets_zero_mutation": true,
+  "orig_source_unchanged": true,
+  "alive_sessions_after": 0
+}

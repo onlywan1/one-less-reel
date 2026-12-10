@@ -1,0 +1,173 @@
+{
+  "schema_version": "0.1",
+  "tool_version": "0.1.0",
+  "applied_at": "2026-12-10T16:25:31+08:00",
+  "status": "APPLIED_AND_VERIFIED",
+  "ok": true,
+  "source_dir": "<LOCAL>\\555_seeded_extended",
+  "output_dir": "<LOCAL>\\555_lowcost",
+  "manifest_path": "<LOCAL>\\555_lowcost.olr_manifest.json",
+  "original_sha256_unchanged": true,
+  "original_changed_files": [],
+  "original_file_count": 6,
+  "changed_disk_files": [
+    "555锂电呼吸灯演示.eprj3",
+    "pcb/PCB1.epcb2",
+    "sch/Schematic1/P1.esch2"
+  ],
+  "apply_result": {
+    "ok": true,
+    "projectUuid": "ac4b28232afdd1c8f4141f79b63b2820b9f8ebee804365201bd92d9abb973df6",
+    "steps": [
+      {
+        "step": 1,
+        "designator": "R4",
+        "primitiveId": "c8685642642fdbc9",
+        "schematicName": "Schematic1",
+        "pageName": "P1",
+        "sourceLcsc": "C22548",
+        "targetLcsc": "C21190",
+        "deviceName": "0603WAF1001T5E",
+        "method": "source_replace",
+        "prevNameTemplate": "={Value}",
+        "afterNameTemplate": "={Value}",
+        "restoredNameTemplate": false,
+        "ok": true
+      },
+      {
+        "step": 2,
+        "designator": "R5",
+        "primitiveId": "0a3ae980ade906b1",
+        "schematicName": "Schematic1",
+        "pageName": "P1",
+        "sourceLcsc": "C22548",
+        "targetLcsc": "C21190",
+        "deviceName": "0603WAF1001T5E",
+        "method": "source_replace",
+        "prevNameTemplate": "={Value}",
+        "afterNameTemplate": "={Value}",
+        "restoredNameTemplate": false,
+        "ok": true
+      }
+    ],
+    "savedSchematics": [
+      {
+        "schematicName": "Schematic1",
+        "saved": true
+      }
+    ],
+    "syncedPcbs": [
+      {
+        "pcbName": "PCB1",
+        "schematicName": "Schematic1",
+        "imported": true,
+        "preservedUntouchedDesignators": [],
+        "saved": true
+      }
+    ]
+  },
+  "verification": {
+    "passed": true,
+    "failures": [],
+    "bom_diff_count": 2,
+    "bom_diff": [
+      {
+        "schematic_name": "Schematic1",
+        "designator": "R4",
+        "before_lcsc": "C22548",
+        "after_lcsc": "C21190",
+        "before_mfr": "RC0603FR-071KL",
+        "after_mfr": "0603WAF1001T5E",
+        "before_class": "extended",
+        "after_class": "basic"
+      },
+      {
+        "schematic_name": "Schematic1",
+        "designator": "R5",
+        "before_lcsc": "C22548",
+        "after_lcsc": "C21190",
+        "before_mfr": "RC0603FR-071KL",
+        "after_mfr": "0603WAF1001T5E",
+        "before_class": "extended",
+        "after_class": "basic"
+      }
+    ],
+    "schematics": [
+      {
+        "schematic_name": "Schematic1",
+        "erc_before": {
+          "fatal_error": 0,
+          "error": 0,
+          "warn": 0,
+          "total": 0
+        },
+        "erc_after": {
+          "fatal_error": 0,
+          "error": 0,
+          "warn": 0,
+          "total": 0
+        },
+        "new_erc_items": [],
+        "erc_zero_new": true,
+        "netlist_pin_exact": true,
+        "netlist_equivalent": true,
+        "pin_exact_mismatches": [],
+        "functional_net_mismatches": [],
+        "unexpected_bom_changes": [],
+        "missing_target_updates": [],
+        "name_template_regressions": []
+      }
+    ],
+    "pcbs": [
+      {
+        "pcb_name": "PCB1",
+        "line_count_before": 350,
+        "line_count_after": 350,
+        "line_delta": 0,
+        "via_count_before": 54,
+        "via_count_after": 54,
+        "via_delta": 0,
+        "drc_before_violations": 0,
+        "drc_after_violations": 0,
+        "drc_delta": 0,
+        "new_drc_items": [],
+        "placement_diffs": [],
+        "pcb_supplier_mismatches": [],
+        "replaced_components": [
+          {
+            "designator": "R4",
+            "footprint": "R0603",
+            "x": 585.1222,
+            "y": 820.085,
+            "rotation": 180,
+            "layer": 1,
+            "before_part_class": "Extended Part",
+            "after_part_class": "Basic Part",
+            "before_supplier_id": "C22548",
+            "after_supplier_id": "C21190"
+          },
+          {
+            "designator": "R5",
+            "footprint": "R0603",
+            "x": 585.1222,
+            "y": 742.384,
+            "rotation": 0,
+            "layer": 1,
+            "before_part_class": "Extended Part",
+            "after_part_class": "Basic Part",
+            "before_supplier_id": "C22548",
+            "after_supplier_id": "C21190"
+          }
+        ],
+        "pcb_equivalent": true
+      }
+    ],
+    "changed_disk_files": [
+      "555锂电呼吸灯演示.eprj3",
+      "pcb/PCB1.epcb2",
+      "sch/Schematic1/P1.esch2"
+    ],
+    "sch_disk_updated": true,
+    "pcb_disk_updated": true
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "schema_version": "0.1",
+  "tool_version": "0.1.0",
+  "applied_at": "2026-12-10T16:23:56+08:00",
+  "status": "ABORTED_AND_DISCARDED",
+  "ok": false,
+  "error": "replace failed at step 2 (R5 -> C21190)",
+  "inject_failure_at": 2,
+  "source_dir": "<LOCAL>\\555_seeded_extended",
+  "output_dir": "<LOCAL>\\555_should_not_exist",
+  "output_dir_polluted": false,
+  "staging_discarded": true,
+  "failed_staging_dir": null,
+  "original_sha256_unchanged": true,
+  "original_changed_files": [],
+  "original_file_count": 6,
+  "apply_result": {
+    "ok": false,
+    "failedStep": 2,
+    "error": "replace failed at step 2 (R5 -> C21190)",
+    "steps": [
+      {
+        "step": 1,
+        "designator": "R4",
+        "primitiveId": "c8685642642fdbc9",
+        "schematicName": "Schematic1",
+        "pageName": "P1",
+        "sourceLcsc": "C22548",
+        "targetLcsc": "C21190",
+        "deviceName": "0603WAF1001T5E",
+        "method": "source_replace",
+        "prevNameTemplate": "={Value}",
+        "afterNameTemplate": "={Value}",
+        "restoredNameTemplate": false,
+        "ok": true
+      },
+      {
+        "step": 2,
+        "designator": "R5",
+        "primitiveId": "olr-injected-missing-primitive",
+        "schematicName": "Schematic1",
+        "pageName": "P1",
+        "sourceLcsc": "C22548",
+        "targetLcsc": "C21190",
+        "method": "source_replace",
+        "ok": false,
+        "response": {
+          "ok": false,
+          "error": {
+            "code": "PRIMITIVE_NOT_FOUND",
+            "message": "图元不存在: olr-injected-missing-primitive（目标器件 libraryUuid=0819f05c4eef4c71ace90d822a990e87 name=0603WAF1001T5E，当前器件 primitiveId=olr-injected-missing-primitive）"
+          }
+        }
+      }
+    ]
+  },
+  "verification": null
+}

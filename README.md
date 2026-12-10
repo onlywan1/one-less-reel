@@ -55,15 +55,18 @@
 - **报价与库存说明**：嘉立创 EDA 本地 `LIB_Device` 接口不返回实时价格、库存与停产状态，所有降本金额均基于标注日期的离线目录快照与 `pricing/*.yaml` 配置估算，下单前请以嘉立创 SMT 官网实时报价与库存为准。
 - **无净收益即如实劝阻**：若整单计算无法消除任何换料费，工具会明确建议维持原样、一颗不换。
 
-### 真实开源板实测示例：三条决策路径对照
+### 真实开源板实测与嘉立创官网实单对照
 
-以未经修改的真实 68 器件开源板 `MX-Liu/Bio-impedance-sensing-board` 本地实测为例（因原仓库无 `LICENSE`，原始工程未纳入本 MIT 仓库；下表为 `2026-12-09` 参考换料费，不含电阻本体单价差及基础工程费/焊接费，最终以嘉立创 SMT 下单页为准）：
+以未经修改的真实 68 器件开源板 [`MX-Liu/Bio-impedance-sensing-board`](https://github.com/MX-Liu/Bio-impedance-sensing-board)（原仓库无 `LICENSE`，原始工程未纳入本 MIT 仓库）实机派生并在 **`2026-12-10`** 嘉立创国内 SMT 下单页同条件核价为例（`5 片全贴 · 仅顶层 · 消费电子`，借用官方 `Y1` 演示载体避免生成无效 PCB 草稿单；详见 [acceptance/G6_real_quote/README.md](./acceptance/G6_real_quote/README.md)）：
 
-| 方案路径 | 工艺口径 | 扩展库电阻动作 | 参考换料费 | 说明 |
-|---|---|---|---:|---|
-| A. 原样直接下单 | 经济型 (`jlc_cn_economy`) | 不替换 | 620.0 CNY | 含 `R2`、`C60490`（5 颗）、`R10`、`R9` 等 31 种扩展料 |
-| B. 本工具自动派生副本 | 经济型 (`jlc_cn_economy`) | 仅安全替换 `R2`（`C60491 → C25741`） | **600.0 CNY**（`-20.0 CNY`） | 自动拦截 `R1`（`U2.PROG`）、同料号零收益连带 4 颗（`R4/R11/R14/R19`）与 `±0.01%` 薄膜 `R10`；ERC `3→3`、DRC `1→1`、走线 `626→626`、过孔 `144→144`、原工程 SHA-256 零变动 |
-| C. 采纳工具切档提示 | 标准型 (`jlc_cn_standard`) | 整单改走标准型参考口径 | **320.0 CNY**（较 A 低 `300.0 CNY` / 较 B 低 `280.0 CNY`） | 当扩展库料种占比较高时，相比硬抠单颗电阻，先提醒核对标准型总价往往更具降本价值 |
+| 工艺口径 | 换料前实付（换料费） | 换料后实付（换料费） | 实测净变化 | 工具关键动作 |
+|---|---:|---:|---:|---|
+| **经济型** (`jlc_cn_economy`) | `¥718.89`（`¥560`，28×¥20） | **`¥698.92`（`¥540`，27×¥20）** | 换料费 **`−¥20.00`** / 总价 **`−¥19.97`**（元件费 `+¥0.03`） | 仅安全替换 `R2`（`C60491 → C25741`），基础库料种 `9 → 10`；自动拦住 `R1`（`U2.PROG`）、同料号零收益连带 4 颗（`R4/R11/R14/R19`）与 `±0.01%` 薄膜 `R10` |
+| **标准型** (`jlc_cn_standard`) | `¥813.39`（`¥304`，38×¥8；差价费 `¥200.53`） | **`¥793.42`（`¥304`，38×¥8；差价费 `¥180.45`）** | 差价费 `−¥20.08` / 总价 **`−¥19.97`**（元件费 `+¥0.11`） | 实测证伪“只看换料费单项更低就盲切标准型”：标准型换料费单项虽为 `¥304`，但叠加工程费 `+¥100`、钢网费 `+¥50`、包装费 `¥3.23` 与差价费后，实付总价固定比经济型（不含 `¥5.50` 氮气费）贵 `¥100.00` |
+
+> 双端无损复验结果：原工程 5 个文件 SHA-256 零变动；原理图 ERC `3→3`（新增 `0`）、网表引脚逐一一致；PCB `R2` 封装 `R0402` 坐标/角度/层零偏移、走线 `626→626`、过孔 `144→144`、DRC `1→1`，并原样保留原板既有的 5 处无关器件 PCB 位号漂移；二次 `plan` 返回 `KEEP_ORIGINAL`。
+
+![嘉立创国内 SMT 下单页同条件实时报价对照](./acceptance/G6_real_quote/bioboard_jlc_smt_quote_comparison.png)
 
 ## 环境要求
 
@@ -114,12 +117,12 @@ python scripts/build_catalog_snapshot.py
 python -m unittest discover -s tests -v
 ```
 
-*(注：首轮 9 厂商模型实测结果已归档于 [benchmarks/api_v02_2026-12-09.md](./benchmarks/api_v02_2026-12-09.md)；真实未改版开源板端到端闭环已在本地跑通，后续还将补齐嘉立创 SMT 下单页同条件前后报价截图与演示视频，详见 [ACCEPTANCE.md](./ACCEPTANCE.md)。)*
+*(注：`G1–G6` 脱敏实机证据包、9 厂商模型实测结果与嘉立创国内 SMT 下单页前后报价脱敏截图均已归档于 [acceptance/README.md](./acceptance/README.md) 与 [benchmarks/api_v02_2026-12-09.md](./benchmarks/api_v02_2026-12-09.md)；仅待补最终演示视频链接，详见 [ACCEPTANCE.md](./ACCEPTANCE.md)。)*
 
 ## 当前进度
 
 - [x] 项目初始化、范围边界与 [ACCEPTANCE.md](./ACCEPTANCE.md) 目标验收表（与立项申报编号 `G1–G6` 对齐）
-- [x] `pricing/` 可配置换料费规则（`2026-12-09` 基线）与 `rules/safety_policy.yaml` 安全护栏
+- [x] `pricing/` 可配置换料费规则（`2026-12-10` 实单核对校准）与 `rules/safety_policy.yaml` 安全护栏
 - [x] `jlcsearch` 离线基础库/优选库电阻快照构建脚本与单位严格解析器（含单元自测）
 - [x] `eda_bridge.py` CLI 桥接基础层（Unicode 路径安全 + ASCII 临时 JS/隔离只读副本 + 清单 `profile.sheets` 就绪等待 + 共享分批重试 `fetch_lib_devices` + `doctor`）
 - [x] `one-less-reel scan`：通过隔离只读副本读取 `.eprj3` 经器件库继承后的完整装机物料、网络对端引脚拓扑与换料费基线（支持位置参数 `<project.eprj3>` 或 `--session`）
@@ -127,8 +130,9 @@ python -m unittest discover -s tests -v
 - [x] `one-less-reel apply` / `verify` / `rollback`：临时 staging 隔离副本原子替换（含旧版 `.epro` 无符号绑定 2 引脚精确重合回退 `legacy_pin_verified_swap`）、`={Value}` 模板保护、PCB `importChanges` 同步（按 `Unique ID` 保留非目标器件既有位号）、晋级与 manifest 原子回滚、关闭重开跨端无损复验、故障注入中止（`--inject-failure-at`）与 manifest 校验回滚
 - [x] `one-less-reel advise` / `benchmark`：LLM 自然语言约束解析与网表电路角色判读层（兼容 OpenAI 协议、原生 Anthropic 与外部宿主 `--response-file` 注入，含硬锁纠偏审计与截断 JSON `fail-closed` 保护）+ 8 条冻结用例 `examples/benchmark_cases.json` 与分榜（API / Harness / 离线探针）评测 Runner
 - [x] 首轮 9 家全球模型厂商同版本实测（历史评测提交 `c803e0a`：9 家参测，**8 家 8/8 全通过**，1 家 Moonshot `kimi-k3` 为 `5/8`、硬安全 `6/8`，源于上游输出截断，随后已在 `34a4834` 补齐截断 JSON `fail-closed` 保护；详见 [benchmarks/api_v02_2026-12-09.md](./benchmarks/api_v02_2026-12-09.md)）
-- [x] 真实未改版开源板本地端到端闭环验证（`MX-Liu/Bio-impedance-sensing-board`，68 颗 BOM 器件；因原仓库无 `LICENSE`，原始工程文件仅在本地验证，不纳入本 MIT 仓库）
-- [ ] 归档全套 `G1–G6` 最终证据包、嘉立创 SMT 下单页同条件前后报价核对截图与演示视频
+- [x] 双路径实机闭环与 `G1–G5` 脱敏证据包归档（555 演示板 `source_replace` 主路径 + 真实未改版开源板 `MX-Liu/Bio-impedance-sensing-board` `legacy_pin_verified_swap` 回退路径；无 `LICENSE` 原工程不纳入本 MIT 仓库；详见 [acceptance/README.md](./acceptance/README.md)）
+- [x] 嘉立创国内 SMT 下单页同条件前后报价脱敏截图对照（经济型 `¥718.89 → ¥698.92`，换料费 `¥560 → ¥540`；标准型 `¥813.39 → ¥793.42`；详见 [acceptance/G6_real_quote/README.md](./acceptance/G6_real_quote/README.md)）
+- [ ] 录制并附上带 `#嘉立创EDA AI生态热身赛` 标签的演示视频链接
 
 ## 开源协议
 

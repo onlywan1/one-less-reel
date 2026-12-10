@@ -1,0 +1,15 @@
+{
+  "schema_version": "0.1",
+  "tool_version": "0.1.0",
+  "rolled_back_at": "2026-12-10T16:25:59+08:00",
+  "verify_only": false,
+  "ok": true,
+  "source_dir": "<LOCAL>\\555_seeded_extended",
+  "variant_dir": "<LOCAL>\\555_lowcost",
+  "variant_removed": true,
+  "staging_dirs_removed": [],
+  "manifest_removed": true,
+  "original_file_count": 6,
+  "original_sha256_unchanged": true,
+  "original_changed_files": []
+}

@@ -2,10 +2,11 @@ profile_id: jlc_cn_standard
 display_name: 嘉立创国内 SMT 标准型（参考口径）
 currency: CNY
 usd_to_cny_ref: 7.25
-verified_date: "2026-12-09"
+verified_date: "2026-12-10"
 source_note: >-
-  依据嘉立创 SMT 公开计费说明整理：标准型产线中基础库与扩展库均可按同口径收取换料费
-  （参考约 ¥8/种，以实时报价为准）。切换本配置用于验证“基础库替换无换料费差额时不盲目改版”。
+  2026-12-10 嘉立创国内 SMT 下单页实测核对：标准型换料费单项确实按 ¥8/种计收（实测 38×¥8=¥304），
+  但在满足经济型条件的 5 片单面订单上还会额外叠加工程费（¥150 vs 经济型 ¥50）、钢网费（¥50）、
+  包装费与“差价费”，因此仅对比换料费单项低于经济型并不代表实付总价更低，实际下单请以官网总价为准。
 assembly_sides: single_or_double
 feeder_fee_per_unique_part:
   basic: 8.0

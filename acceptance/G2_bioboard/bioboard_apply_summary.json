@@ -1,0 +1,276 @@
+{
+  "upstream_repo": "https://github.com/MX-Liu/Bio-impedance-sensing-board",
+  "license_note": "Upstream repository has no LICENSE file; raw EDA/Gerber/BOM/CPL files are verified locally only and excluded from this MIT repository.",
+  "tested_commit": "5c6af19",
+  "eda_version": "4.1.126.e878aa07 (HALF_OFFLINE)",
+  "pcb_component_layers_verified_from_export": {
+    "1_top": 68
+  },
+  "plan_before_summary": {
+    "recommendation": "APPLY_VARIANT",
+    "planned_replacement_count": 1,
+    "before_feeder_fee_est": 620.0,
+    "after_feeder_fee_est": 600.0,
+    "estimated_feeder_fee_saved": 20.0,
+    "resistor_decisions": [
+      {
+        "designator": "R1",
+        "lcsc": "C60490",
+        "status": "REJECTED_SAFETY",
+        "target_lcsc": null,
+        "reasons": [
+          "hard_lock_peer_pin:U2.PROG@$1N5763"
+        ]
+      },
+      {
+        "designator": "R2",
+        "lcsc": "C60491",
+        "status": "PLANNED_REPLACE",
+        "target_lcsc": "C25741",
+        "reasons": []
+      },
+      {
+        "designator": "R4",
+        "lcsc": "C60490",
+        "status": "SKIPPED_PARTIAL_LOCK",
+        "target_lcsc": "C25744",
+        "reasons": [
+          "partial_elimination_blocked_by:R1"
+        ]
+      },
+      {
+        "designator": "R9",
+        "lcsc": "C25101",
+        "status": "NO_SAFE_CANDIDATE",
+        "target_lcsc": null,
+        "reasons": [
+          "no_non_downgrade_candidate_in_snapshot"
+        ]
+      },
+      {
+        "designator": "R10",
+        "lcsc": "C5184071",
+        "status": "REJECTED_SAFETY",
+        "target_lcsc": null,
+        "reasons": [
+          "blocked_keyword:thin film,薄膜"
+        ]
+      },
+      {
+        "designator": "R11",
+        "lcsc": "C60490",
+        "status": "SKIPPED_PARTIAL_LOCK",
+        "target_lcsc": "C25744",
+        "reasons": [
+          "partial_elimination_blocked_by:R1"
+        ]
+      },
+      {
+        "designator": "R14",
+        "lcsc": "C60490",
+        "status": "SKIPPED_PARTIAL_LOCK",
+        "target_lcsc": "C25744",
+        "reasons": [
+          "partial_elimination_blocked_by:R1"
+        ]
+      },
+      {
+        "designator": "R19",
+        "lcsc": "C60490",
+        "status": "SKIPPED_PARTIAL_LOCK",
+        "target_lcsc": "C25744",
+        "reasons": [
+          "partial_elimination_blocked_by:R1"
+        ]
+      }
+    ]
+  },
+  "apply_verification": {
+    "schema_version": "0.1",
+    "tool_version": "0.1.0",
+    "applied_at": "2026-12-10T11:31:35+08:00",
+    "status": "APPLIED_AND_VERIFIED",
+    "ok": true,
+    "source_dir": "<LOCAL>/bioboard",
+    "output_dir": "<LOCAL>/bioboard_lowcost",
+    "manifest_path": "<LOCAL>/bioboard_lowcost.olr_manifest.json",
+    "original_sha256_unchanged": true,
+    "original_changed_files": [],
+    "original_file_count": 5,
+    "changed_disk_files": [
+      "bioboard.eprj3",
+      "pcb/PCB1.epcb2",
+      "sch/Schematic1/P1.esch2"
+    ],
+    "apply_result": {
+      "ok": true,
+      "projectUuid": "4538fa7e7dd9e411936c69f38399d76fc9dba5e94e78e080258946ec1198cbeb",
+      "steps": [
+        {
+          "step": 1,
+          "designator": "R2",
+          "primitiveId": "68bd0c56d2930916",
+          "schematicName": "Schematic1",
+          "pageName": "P1",
+          "sourceLcsc": "C60491",
+          "targetLcsc": "C25741",
+          "deviceName": "0402WGF1003TCE",
+          "method": "legacy_pin_verified_swap",
+          "matchedRotation": 270,
+          "replacedOldPrimitiveId": "e6420",
+          "preservedUniqueId": "UNIQUER4",
+          "oldPins": [
+            {
+              "x": 865,
+              "y": 1000
+            },
+            {
+              "x": 865,
+              "y": 1040
+            }
+          ],
+          "legacyReplaceError": "源器件解析失败: 当前器件未绑定符号，无法做替换容差判定；源器件(uuid=fd5c4bb423094ca8a17cee204acbead7, name=未知, 位号=R2)，目标器件(name=0402WGF1003TCE, 库=0819f05c4eef4c71ace90d822a990e87)（目标器件 libraryUuid=0819f05c4eef4c71ace90d822a990e87 name=0402WGF1003TCE，当前器件 primitiveId=e6420）",
+          "prevNameTemplate": "={Value}",
+          "afterNameTemplate": "={Value}",
+          "restoredNameTemplate": false,
+          "ok": true
+        }
+      ],
+      "savedSchematics": [
+        {
+          "schematicName": "Schematic1",
+          "saved": true
+        }
+      ],
+      "syncedPcbs": [
+        {
+          "pcbName": "PCB1",
+          "schematicName": "Schematic1",
+          "imported": true,
+          "preservedUntouchedDesignators": [
+            {
+              "uniqueId": "UNIQUECN1",
+              "schematicDesignator": "CN1",
+              "preservedPcbDesignator": "Batt+"
+            },
+            {
+              "uniqueId": "UNIQUELED1",
+              "schematicDesignator": "LED1",
+              "preservedPcbDesignator": "POWER"
+            },
+            {
+              "uniqueId": "UNIQUELED2",
+              "schematicDesignator": "LED2",
+              "preservedPcbDesignator": "FULL"
+            },
+            {
+              "uniqueId": "UNIQUESW2",
+              "schematicDesignator": "SW2",
+              "preservedPcbDesignator": "RESET"
+            },
+            {
+              "uniqueId": "UNIQUESW3",
+              "schematicDesignator": "SW3",
+              "preservedPcbDesignator": "BOOT"
+            }
+          ],
+          "saved": true
+        }
+      ]
+    },
+    "verification": {
+      "passed": true,
+      "failures": [],
+      "bom_diff_count": 1,
+      "bom_diff": [
+        {
+          "schematic_name": "Schematic1",
+          "designator": "R2",
+          "before_lcsc": "C60491",
+          "after_lcsc": "C25741",
+          "before_mfr": "RC0402FR-07100KL",
+          "after_mfr": "0402WGF1003TCE",
+          "before_class": "extended",
+          "after_class": "basic"
+        }
+      ],
+      "schematics": [
+        {
+          "schematic_name": "Schematic1",
+          "erc_before": {
+            "fatal_error": 0,
+            "error": 0,
+            "warn": 3,
+            "total": 3
+          },
+          "erc_after": {
+            "fatal_error": 0,
+            "error": 0,
+            "warn": 3,
+            "total": 3
+          },
+          "new_erc_items": [],
+          "erc_zero_new": true,
+          "netlist_pin_exact": true,
+          "netlist_equivalent": true,
+          "pin_exact_mismatches": [],
+          "functional_net_mismatches": [],
+          "unexpected_bom_changes": [],
+          "missing_target_updates": [],
+          "name_template_regressions": []
+        }
+      ],
+      "pcbs": [
+        {
+          "pcb_name": "PCB1",
+          "line_count_before": 626,
+          "line_count_after": 626,
+          "line_delta": 0,
+          "via_count_before": 144,
+          "via_count_after": 144,
+          "via_delta": 0,
+          "drc_before_violations": 1,
+          "drc_after_violations": 1,
+          "drc_delta": 0,
+          "new_drc_items": [],
+          "placement_diffs": [],
+          "pcb_supplier_mismatches": [],
+          "replaced_components": [
+            {
+              "designator": "R2",
+              "footprint": "R0402",
+              "x": 1040,
+              "y": -60,
+              "rotation": 0,
+              "layer": 1,
+              "before_part_class": "扩展库",
+              "after_part_class": "Basic Part",
+              "before_supplier_id": "C60491",
+              "after_supplier_id": "C25741"
+            }
+          ],
+          "pcb_equivalent": true
+        }
+      ],
+      "changed_disk_files": [
+        "bioboard.eprj3",
+        "pcb/PCB1.epcb2",
+        "sch/Schematic1/P1.esch2"
+      ],
+      "sch_disk_updated": true,
+      "pcb_disk_updated": true
+    }
+  },
+  "plan_after_idempotency": {
+    "recommendation": "KEEP_ORIGINAL",
+    "planned_replacement_count": 0,
+    "before_feeder_fee_est": 600.0,
+    "after_feeder_fee_est": 600.0,
+    "estimated_feeder_fee_saved": 0.0
+  },
+  "bom_csv_unified_diff_line": {
+    "removed": "R2 | R0402 | 100kΩ | RC0402FR-07100KL | YAGEO | C60491",
+    "added": "R2 | R0402 | 100kΩ | 0402WGF1003TCE | UNI-ROYAL | C25741",
+    "other_67_components_changed": 0
+  }
+}

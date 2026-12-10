@@ -77,11 +77,12 @@ def _build_alternative_profile_hint(
                 "currency": std_profile.get("currency"),
                 "delta_vs_current_after": diff,
                 "message": (
-                    f"当前扩展库料种占比较高：同 BOM 按 `jlc_cn_standard`（标准型，每料种参考 "
+                    f"仅对比换料费单项：同 BOM 按 `jlc_cn_standard`（标准型，每料种参考 "
                     f"{fee_for_part_class(std_profile, 'extended'):g} {std_profile.get('currency')}）"
                     f"估算换料费为 {std_total:g} {std_profile.get('currency')}，低于经济型优化后的 "
-                    f"{eco_after:g} {profile.get('currency')}（差额 {diff:g} {profile.get('currency')}，"
-                    "实际下单请同时核对基础工程费/焊接费差异）。"
+                    f"{eco_after:g} {profile.get('currency')}（换料费单项差额 {diff:g} {profile.get('currency')}）。"
+                    "注意：2026-12-10 嘉立创官网实测显示，国内标准型在满足经济型条件的小批量单面订单上还会额外叠加工程费、钢网费、包装费与“差价费”，"
+                    "实付总价可能反而高于经济型，切档前请务必以官网实付总价明细为准。"
                 ),
             }
     except (FileNotFoundError, ValueError):

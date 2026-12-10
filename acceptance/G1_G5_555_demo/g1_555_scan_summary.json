@@ -1,0 +1,150 @@
+{
+  "summary": {
+    "bom_component_count": 23,
+    "excluded_from_bom_count": 0,
+    "unique_part_count": 19,
+    "resistor_component_count": 9,
+    "extended_component_count": 9,
+    "extended_unique_part_count": 8,
+    "extended_resistor_component_count": 3,
+    "extended_resistor_unique_part_count": 2,
+    "missing_lcsc_component_count": 0,
+    "lib_verified_component_count": 23,
+    "lib_checked_component_count": 23,
+    "lib_class_mismatches": [],
+    "pcb_layers": [
+      "Default"
+    ]
+  },
+  "pricing": {
+    "profile_id": "jlc_cn_economy",
+    "display_name": "嘉立创国内 SMT 经济型（单面贴片参考口径）",
+    "currency": "CNY",
+    "usd_to_cny_ref": 7.25,
+    "verified_date": "2026-12-10",
+    "assembly_sides": "single_side_only",
+    "feeder_fee_per_unique_part": {
+      "basic": 0.0,
+      "preferred": 0.0,
+      "extended": 20.0,
+      "unknown": null
+    },
+    "unique_counts_by_class": {
+      "basic": 11,
+      "preferred": 0,
+      "extended": 8,
+      "unknown": 0
+    },
+    "total_unique_parts": 19,
+    "fee_by_class": {
+      "basic": 0.0,
+      "preferred": 0.0,
+      "extended": 160.0,
+      "unknown": 0.0
+    },
+    "estimated_feeder_fee_total": 160.0,
+    "unknown_class_unique_count": 0,
+    "is_estimate_complete": true
+  },
+  "pricing_comparisons": {
+    "jlc_cn_economy": {
+      "profile_id": "jlc_cn_economy",
+      "display_name": "嘉立创国内 SMT 经济型（单面贴片参考口径）",
+      "currency": "CNY",
+      "usd_to_cny_ref": 7.25,
+      "verified_date": "2026-12-10",
+      "assembly_sides": "single_side_only",
+      "feeder_fee_per_unique_part": {
+        "basic": 0.0,
+        "preferred": 0.0,
+        "extended": 20.0,
+        "unknown": null
+      },
+      "unique_counts_by_class": {
+        "basic": 11,
+        "preferred": 0,
+        "extended": 8,
+        "unknown": 0
+      },
+      "total_unique_parts": 19,
+      "fee_by_class": {
+        "basic": 0.0,
+        "preferred": 0.0,
+        "extended": 160.0,
+        "unknown": 0.0
+      },
+      "estimated_feeder_fee_total": 160.0,
+      "unknown_class_unique_count": 0,
+      "is_estimate_complete": true
+    },
+    "jlc_cn_standard": {
+      "profile_id": "jlc_cn_standard",
+      "display_name": "嘉立创国内 SMT 标准型（参考口径）",
+      "currency": "CNY",
+      "usd_to_cny_ref": 7.25,
+      "verified_date": "2026-12-10",
+      "assembly_sides": "single_or_double",
+      "feeder_fee_per_unique_part": {
+        "basic": 8.0,
+        "preferred": 8.0,
+        "extended": 8.0,
+        "unknown": null
+      },
+      "unique_counts_by_class": {
+        "basic": 11,
+        "preferred": 0,
+        "extended": 8,
+        "unknown": 0
+      },
+      "total_unique_parts": 19,
+      "fee_by_class": {
+        "basic": 88.0,
+        "preferred": 0.0,
+        "extended": 64.0,
+        "unknown": 0.0
+      },
+      "estimated_feeder_fee_total": 152.0,
+      "unknown_class_unique_count": 0,
+      "is_estimate_complete": true
+    },
+    "jlcpcb_economy": {
+      "profile_id": "jlcpcb_economy",
+      "display_name": "JLCPCB Economic PCBA (Reference Profile)",
+      "currency": "USD",
+      "usd_to_cny_ref": 1.0,
+      "verified_date": "2026-12-09",
+      "assembly_sides": "single_side_only",
+      "feeder_fee_per_unique_part": {
+        "basic": 0.0,
+        "preferred": 0.0,
+        "extended": 3.0,
+        "unknown": null
+      },
+      "unique_counts_by_class": {
+        "basic": 11,
+        "preferred": 0,
+        "extended": 8,
+        "unknown": 0
+      },
+      "total_unique_parts": 19,
+      "fee_by_class": {
+        "basic": 0.0,
+        "preferred": 0.0,
+        "extended": 24.0,
+        "unknown": 0.0
+      },
+      "estimated_feeder_fee_total": 24.0,
+      "unknown_class_unique_count": 0,
+      "is_estimate_complete": true
+    }
+  },
+  "warnings": [],
+  "file_hashes": {
+    "555锂电呼吸灯演示.eprj3": "3fa7283e912f2c24ffb100fc8539139447b5936bcf84bc05b99d1b63e60abda1",
+    "eprj3-intro.md": "562c143f175d6d8f86f9566f28444a5154caa9d4c01ee4d57eea092910486c5f",
+    "panel/Panel1.epan2": "75f7e25bb08e402db83f924ecdb239ef1223436a102e55accd13c4ed8c86108d",
+    "pcb/PCB1.epcb2": "da5e0ec60c2234db1331a93baac8f7455acf7cec6fe67f952fffee276d23e353",
+    "sch/Schematic1/P1.esch2": "02a91ac73ebc78e0653dd50ba0576bb6aedc6346b0a06d136c0c2af4dce1ee1d",
+    "sch/Schematic1/Schematic1.ecfg": "05079adcec8b79aeb2995df626fd9d4013f9ae26a782663fdc9fcb308ebc959c"
+  }
+}

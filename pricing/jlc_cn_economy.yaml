@@ -2,10 +2,11 @@ profile_id: jlc_cn_economy
 display_name: 嘉立创国内 SMT 经济型（单面贴片参考口径）
 currency: CNY
 usd_to_cny_ref: 7.25
-verified_date: "2026-12-09"
+verified_date: "2026-12-10"
 source_note: >-
-  依据嘉立创 SMT 公开计费说明整理的参考值；国内基础库/优选合作器件与扩展库分类、
-  优惠券及实时换料费可能调整，最终请以嘉立创 SMT 下单页实时报价为准。
+  2026-12-10 嘉立创国内 SMT 下单页实测核对：经济型基础库/优选合作器件免换料费，
+  适用 SMT 贴装的扩展库物料按 ¥20/唯一料种计收（实测换料费由 ¥560 降至 ¥540，差额 −¥20.00）。
+  注：静态扫描可能将插装/停产扩展料计入基线总数，优惠券及实时费率以官网下单页为准。
 assembly_sides: single_side_only
 feeder_fee_per_unique_part:
   basic: 0.0
