@@ -570,6 +570,42 @@ class PlannerScenariosTests(unittest.TestCase):
             self.assertIsNotNone(seen_paths[0])
             self.assertNotEqual(seen_paths[0].resolve(), orig_manifest.resolve())
 
+    def test_refp_pin_refn_net_and_thermistor_keyword_blocked(self) -> None:
+        r3 = _make_resistor_node("r3", "R3", "C60022", "THERM_10K", "10kΩ", "TEMP_SENSE", "GND", voltage="50V")
+        r3["props"]["Description"] = "贴片热敏电阻 10kΩ 50V 62.5mW ±1%"
+        raw = _make_raw_scan(
+            {
+                "u1": {
+                    "props": {"Designator": "U1", "Manufacturer Part": "ADS1256", "Add into BOM": "yes"},
+                    "pinInfoMap": {"1": {"number": "1", "name": "REFP", "net": "$1N10"}},
+                },
+                "r1": _make_resistor_node("r1", "R1", "C60020", "EXT_1K", "1kΩ", "$1N10", "GND", voltage="50V"),
+                "r2": _make_resistor_node("r2", "R2", "C60021", "EXT_2K", "2kΩ", "ADC_REFN", "GND", voltage="50V"),
+                "r3": r3,
+            }
+        )
+        plan = create_plan(build_scan_report(raw), profile_ref="jlc_cn_economy")
+        by_des = {d["designator"]: d for d in plan["decisions"]}
+        self.assertEqual(by_des["R1"]["status"], "REJECTED_SAFETY")
+        self.assertEqual(by_des["R2"]["status"], "REJECTED_SAFETY")
+        self.assertEqual(by_des["R3"]["status"], "REJECTED_SAFETY")
+
+    def test_cross_schematic_duplicate_extended_resistor_marked_pending_review(self) -> None:
+        raw = _make_raw_scan(
+            {"r1a": _make_resistor_node("r1a", "R1", "C60030", "EXT_1K", "1kΩ", "LED1", "GND", voltage="50V")}
+        )
+        scan = build_scan_report(raw)
+        clone = dict(scan["components"][0])
+        clone["schematic_name"] = "Schematic2"
+        clone["unique_id"] = "r1b"
+        scan["components"].append(clone)
+        scan["unique_parts"][0]["qty_per_board"] = 2
+        scan["unique_parts"][0]["designators"] = ["R1", "R1"]
+        plan = create_plan(scan, profile_ref="jlc_cn_economy")
+        self.assertEqual(plan["summary"]["recommendation"], "KEEP_ORIGINAL")
+        self.assertEqual([d["status"] for d in plan["decisions"]], ["PENDING_REVIEW", "PENDING_REVIEW"])
+        self.assertTrue(any("跨原理图重名扩展电阻" in w for w in plan["warnings"]))
+
 
 if __name__ == "__main__":
     unittest.main()

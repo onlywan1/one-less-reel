@@ -57,6 +57,8 @@ blocked_part_keywords:
   - 薄膜
   - ntc
   - ptc
+  - thermistor
+  - 热敏
   - varistor
   - 压敏
   - automotive
@@ -71,9 +73,9 @@ hard_lock_pin_name_patterns:
   - "^(I?SENSE[PN+-]?|CS[PN+-]?|SHUNT[PN+-]?|VIN[PN]|RS[PN])$"
   - "^(XTAL.*|OSC.*|CLK.*|XIN|XOUT)$"
   - "^(USB_?D[PM]|D[+-]|DP[12]?|DM[12]?|DN[12]?|RF.*|ANT.*)$"
-  - "^(VREF.*|AREF.*|REF[INOUT]*|IREF)$"
+  - "^(VREF.*|AREF.*|REF(?:[PN+-]|IN|OUT)*|IREF)$"
 
 # 若电阻任一端网络名命中以下正则，同样硬锁
 hard_lock_net_name_patterns:
-  - "(^|_)(FB|VFB|FEEDBACK|ADJ|COMP|CC1|CC2|PROG|ISET|ISENSE|CS|XTAL|OSC|HSE|LSE|VREF|RF|ANT)($|_)"
+  - "(^|_)(FB|VFB|FEEDBACK|ADJ|COMP|CC1|CC2|PROG|ISET|ISENSE|CS|XTAL|OSC|HSE|LSE|VREF|REFP|REFN|RF|ANT)($|_)"
   - "(^|_)(USB_?D[PM]|D_?[PN])($|_)"

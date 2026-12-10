@@ -1675,6 +1675,7 @@ def render_verify_markdown(report: dict[str, Any]) -> str:
             )
             lines.append(
                 f"- **保留原 PCB 既有的非目标器件位号（`{sp['pcbName']}`）**：{pairs}"
-                "（原板在优化前即存在原理图与 PCB 位号不一致，为避免误改未涉及器件的丝印，同步时已按 `Unique ID` 原样保留）"
+                "（原板在优化前即存在原理图与 PCB 位号不一致，为避免误改未涉及器件的丝印，同步时已按 `Unique ID` 原样保留；"
+                "若采用“原理图 BOM + PCB CPL 坐标表”混搭下单，请人工核对上述既有位号差异，避免贴片位号不匹配）"
             )
     return "\n".join(lines) + "\n"

@@ -617,6 +617,21 @@ def create_plan(
             f"{catalog.get('total_items')} 颗料号无实时库存字段（stock=null 代表未知而非缺货），下单前请核对实时库存。"
         )
 
+    ext_res_schematics_by_des: dict[str, set[str]] = defaultdict(set)
+    for comp in components:
+        if comp.get("is_resistor") and str(comp.get("part_class") or "unknown") == "extended":
+            du = str(comp.get("designator") or "").strip().upper()
+            if du:
+                ext_res_schematics_by_des[du].add(str(comp.get("schematic_name") or "default"))
+    dup_cross_schematic_des = {
+        du: sorted(schs) for du, schs in sorted(ext_res_schematics_by_des.items()) if len(schs) > 1
+    }
+    for du, schs in dup_cross_schematic_des.items():
+        warnings.append(
+            f"检测到跨原理图重名扩展电阻位号 `{du}`（同时出现在 {', '.join(schs)}）；"
+            "因首版锁定与角色标注按裸位号索引，为防跨板误锁/误放，已全部转 `PENDING_REVIEW`。"
+        )
+
     for comp in components:
         des = str(comp.get("designator") or "")
         des_upper = des.upper()
@@ -669,6 +684,16 @@ def create_plan(
             decision["status"] = "PENDING_REVIEW"
             decision["reasons"].append("missing_lcsc_id")
             decision["evidence"].append("缺少立创编号（Supplier Part），无法按去重料号核算换料费")
+            decisions.append(decision)
+            continue
+
+        if des_upper in dup_cross_schematic_des:
+            sch_list_txt = ", ".join(dup_cross_schematic_des[des_upper])
+            decision["status"] = "PENDING_REVIEW"
+            decision["reasons"].append(f"cross_schematic_duplicate_designator:{sch_list_txt}")
+            decision["evidence"].append(
+                f"位号 `{des}` 同时出现在多张原理图（{sch_list_txt}），首版锁定/角色标注按裸位号索引，为避免跨板串扰已转人工复核"
+            )
             decisions.append(decision)
             continue
 
